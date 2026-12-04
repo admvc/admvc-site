@@ -13,7 +13,7 @@ export interface ValoresEvento {
     data: string; hora: string; ate_data: string; ate_hora: string
     preco: string; pagamento: string; precisa_confirmacao: boolean; aberto_visitantes: boolean
     campos: string; cor_principal: string; cor_fundo: string; estado: string; organizador: string
-    convite_visivel: boolean; divulgar_data: string; divulgar_hora: string; mostrar_preco: boolean
+    convite_visivel: boolean; divulgar_data: string; divulgar_hora: string; mostrar_preco: boolean; data_a_definir: boolean
     imagem_url: string | null
 }
 
@@ -59,6 +59,8 @@ export default function FormEvento({ id, slug, valores, organizadores }: {
                     <label className="block space-y-1"><span className={rotulo}>Hora</span>
                         <input type="time" name="hora" required defaultValue={valores.hora} className={campo} style={estilo} /></label>
                 </div>
+                <label className="flex items-start gap-3 text-[16px]"><input type="checkbox" name="data_a_definir" defaultChecked={valores.data_a_definir} className="h-5 w-5 mt-0.5 shrink-0" />
+                    <span>Data a definir <span className="a-suave">(mostra «Data a definir» em vez do dia e hora; a data acima fica só como referência interna)</span></span></label>
                 <label className="block space-y-1"><span className={rotulo}>Local</span>
                     <input name="local" defaultValue={valores.local} placeholder="Igreja ADMVC · Figueira da Foz" className={campo} style={estilo} /></label>
                 <label className="block space-y-1"><span className={rotulo}>Quem organiza (e gere as inscrições)</span>
@@ -104,8 +106,9 @@ export default function FormEvento({ id, slug, valores, organizadores }: {
                 </div>
                 <label className="flex items-center gap-3 text-[16px]"><input type="checkbox" name="mostrar_preco" defaultChecked={valores.mostrar_preco} className="h-5 w-5" />
                     Mostrar o preço (desmarcar = "preço a combinar": só se diz quando entrarem em contacto)</label>
-                <label className="block space-y-1"><span className={rotulo}>Caixas a marcar <span className="font-normal a-suave">(uma por linha; * no fim = obrigatória)</span></span>
-                    <textarea name="campos" rows={3} defaultValue={valores.campos} placeholder="Levo 1 prato de salgados e 1 sumo *" className={campo} style={estilo} /></label>
+                <label className="block space-y-1"><span className={rotulo}>Campos extra <span className="font-normal a-suave">(um por linha; * no fim = obrigatório)</span></span>
+                    <textarea name="campos" rows={3} defaultValue={valores.campos} placeholder={'Levo 1 prato de salgados e 1 sumo *\nTexto: Nome do cônjuge *'} className={campo} style={estilo} />
+                    <span className="block text-[14px] a-suave">Uma linha normal é uma caixa a marcar. Para uma resposta escrita (até 120 letras), começa a linha por “Texto:”, por exemplo “Texto: Nome do cônjuge *”.</span></label>
                 <label className="flex items-center gap-3 text-[16px]"><input type="checkbox" name="precisa_confirmacao" defaultChecked={valores.precisa_confirmacao} className="h-5 w-5" />
                     A organização confirma cada inscrição</label>
                 <label className="flex items-center gap-3 text-[16px]"><input type="checkbox" name="aberto_visitantes" defaultChecked={valores.aberto_visitantes} className="h-5 w-5" />

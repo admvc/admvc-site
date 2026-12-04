@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import prisma from '@/lib/prisma'
 import { getSessionData } from '@/lib/auth-utils'
 import { podeGerirEvento } from '@/lib/inscricoes-acesso'
-import { dataDoEvento, mensagemWhatsApp, linkWhatsApp, lerCampos } from '@/lib/inscricoes'
+import { quandoDoEvento, mensagemWhatsApp, linkWhatsApp, lerCampos, respostaDoCampo } from '@/lib/inscricoes'
 import LinhaInscricao from './LinhaInscricao'
 import CopiarLink from './CopiarLink'
 import { ArrowLeft, Download, ExternalLink, Search, DoorOpen, Gift, Pencil } from 'lucide-react'
@@ -52,7 +52,6 @@ export default async function GestaoInscricoesPage({ params, searchParams }: {
             i.estado !== 'CANCELADA')
         .filter(i => !termo || i.nome.toLowerCase().includes(termo) || i.codigo.toLowerCase().includes(termo) || i.telefone.replace(/\D/g, '').includes(termo.replace(/\D/g, '') || '§'))
 
-    const { dia, hora } = dataDoEvento(evento.inicio)
     const campos = lerCampos(evento.campos)
     const cobra = !!evento.preco_eur && evento.preco_eur > 0
     const link = (mudar: { f?: string }) => {
@@ -69,7 +68,7 @@ export default async function GestaoInscricoesPage({ params, searchParams }: {
 
             <header className="space-y-1">
                 <h1 className="text-[28px] font-bold leading-tight" style={{ color: evento.cor_principal }}>{evento.titulo}</h1>
-                <p className="text-[16px] a-suave first-letter:uppercase">{dia} · {hora}{evento.local ? ` · ${evento.local}` : ''}</p>
+                <p className="text-[16px] a-suave first-letter:uppercase">{quandoDoEvento(evento)}{evento.local ? ` · ${evento.local}` : ''}</p>
                 {evento.estado !== 'ABERTO' && (
                     <p className="inline-block rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-[14px] font-semibold">
                         {evento.estado === 'RASCUNHO' ? 'Rascunho: a página ainda não aceita inscrições' : 'Inscrições fechadas'}
@@ -132,7 +131,8 @@ export default async function GestaoInscricoesPage({ params, searchParams }: {
                                 id: i.id, nome: i.nome, telefone: i.telefone, email: i.email, codigo: i.codigo, estado: i.estado,
                                 pago: i.pago, quer_contacto: i.quer_contacto, criado_em: i.criado_em.toISOString(),
                                 membro: i.membro ? `${i.membro.first_name} ${i.membro.last_name}`.trim() : null,
-                                faltam: campos.filter(c => !(i.respostas as Record<string, boolean> | null)?.[c.id]).map(c => c.rotulo),
+                                faltam: campos.filter(c => c.tipo === 'aceite' && !(i.respostas as Record<string, unknown> | null)?.[c.id]).map(c => c.rotulo),
+                                textos: campos.filter(c => c.tipo === 'texto').map(c => ({ rotulo: c.rotulo, valor: respostaDoCampo(c, i.respostas) })).filter(t => t.valor),
                             }}
                             cobra={cobra}
                             cor={evento.cor_principal}

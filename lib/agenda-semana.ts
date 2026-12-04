@@ -9,13 +9,14 @@ import { reunioesDeGrupos } from '@/lib/agenda-reunioes'
 export type FotoCartao = { url: string; recorte: boolean; w?: number; h?: number; foco?: string }
 export type Cartao = {
     dia: string            // AAAA-MM-DD
-    nomeDia: string        // "Terça"
+    nomeDia: string        // "Terça" (no mês: "20 DEZ")
+    sobre?: string         // no mês: o dia da semana por cima da data ("Domingo")
     linhas: string[]       // "Culto da Família | 10h e 18h"
     preletor: string | null
     foto: FotoCartao | null
 }
 
-const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
+export const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 export const MAX_CARTOES = 6
 
 // Só fotos do nosso Blob público (o servidor vai buscá-las para desenhar)
@@ -27,8 +28,8 @@ export function juntarHoras(horas: string[]): string {
     return u.length <= 1 ? (u[0] ?? '') : `${u.slice(0, -1).join(', ')} e ${u[u.length - 1]}`
 }
 
-type EventoSemana = { id: number; nome: string; data: Date }
-type ExtraEvento = { preletor: string | null; foto: FotoCartao | null }
+export type EventoSemana = { id: number; nome: string; data: Date }
+export type ExtraEvento = { preletor: string | null; foto: FotoCartao | null }
 
 /** Junta os eventos por dia; no mesmo dia, os do mesmo nome numa só linha com as horas ("Culto | 10h e 18h"). */
 export function montarCartoes(eventos: EventoSemana[], extras: Map<number, ExtraEvento>): Cartao[] {
@@ -58,12 +59,11 @@ function fotoDaReceita(x: unknown): FotoCartao | null {
     return { url: o.url, recorte: o.recorte === true, w: n(o.w), h: n(o.h), foco: typeof o.foco === 'string' ? o.foco : undefined }
 }
 
-/** Os cartões da semana que começa em `segunda` (AAAA-MM-DD), da casa `cong` (ou todas). */
-export async function cartoesDaSemana(tenantId: number, segunda: string, cong: number | null): Promise<Cartao[]> {
+/** Eventos entre `de` e `ate` (da casa `cong`, ou todas), com o preletor e a foto de cada um (kit de Divulgação ou pregação). */
+export async function eventosComExtras(tenantId: number, de: Date, ate: Date, cong: number | null): Promise<{ eventos: EventoSemana[]; extras: Map<number, ExtraEvento> }> {
     const db = getTenantClient(tenantId)
-    const de = new Date(`${segunda}T00:00:00Z`)
     const eventos = await db.evento.findMany({
-        where: { data: { gte: de, lt: new Date(de.getTime() + 7 * 86400000) }, ...(cong ? { OR: [{ congregacao_id: cong }, { congregacao_id: null }] } : {}) },
+        where: { data: { gte: de, lt: ate }, ...(cong ? { OR: [{ congregacao_id: cong }, { congregacao_id: null }] } : {}) },
         orderBy: { data: 'asc' },
         select: {
             id: true, nome: true, data: true,
@@ -84,9 +84,17 @@ export async function cartoesDaSemana(tenantId: number, segunda: string, cong: n
             foto: fotoKit ?? avatar,
         })
     }
+    return { eventos: eventos.map((e) => ({ id: e.id, nome: e.nome, data: e.data })), extras }
+}
+
+/** Os cartões da semana que começa em `segunda` (AAAA-MM-DD), da casa `cong` (ou todas). */
+export async function cartoesDaSemana(tenantId: number, segunda: string, cong: number | null): Promise<Cartao[]> {
+    const de = new Date(`${segunda}T00:00:00Z`)
+    const ate = new Date(de.getTime() + 7 * 86400000)
+    const { eventos, extras } = await eventosComExtras(tenantId, de, ate, cong)
     // As reuniões dos grupos entram como eventos (id negativo: nunca batem com um evento real)
-    const reunioes = await reunioesDeGrupos(tenantId, de, new Date(de.getTime() + 7 * 86400000), { congregacaoId: cong })
-    const todos = [...eventos.map((e) => ({ id: e.id, nome: e.nome, data: e.data })), ...reunioes.map((r) => ({ id: -r.id, nome: r.titulo, data: r.inicio }))]
+    const reunioes = await reunioesDeGrupos(tenantId, de, ate, { congregacaoId: cong })
+    const todos = [...eventos, ...reunioes.map((r) => ({ id: -r.id, nome: r.titulo, data: r.inicio }))]
     return montarCartoes(todos, extras)
 }
 
@@ -122,7 +130,7 @@ export function lerEdicao(q: URLSearchParams): EdicaoSemana {
 }
 
 /** Aplica as mudanças: dias escondidos saem, linhas/preletor/foto trocados; no fim, no máximo 6 cartões. */
-export function editarCartoes(cartoes: Cartao[], e: EdicaoSemana): Cartao[] {
+export function editarCartoes(cartoes: Cartao[], e: EdicaoSemana, max: number = MAX_CARTOES): Cartao[] {
     return cartoes
         .filter((c) => !e.dias[c.dia]?.esconder)
         .map((c) => {
@@ -135,7 +143,7 @@ export function editarCartoes(cartoes: Cartao[], e: EdicaoSemana): Cartao[] {
                 foto: d.foto === '-' ? null : d.foto ? { url: d.foto, recorte: d.recorte === true, ...(d.dim ?? {}) } : c.foto,
             }
         })
-        .slice(0, MAX_CARTOES)
+        .slice(0, max)
 }
 
 /** Como se arrumam os cartões, por linhas (quantos em cada). Vertical: alterna largo / dois lado a lado, como o exemplo. */

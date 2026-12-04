@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { getSessionData } from '@/lib/auth-utils'
 import { podeGerirEvento } from '@/lib/inscricoes-acesso'
-import { csvInscricoes } from '@/lib/inscricoes'
+import { csvInscricoes, lerCampos } from '@/lib/inscricoes'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,7 +15,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     if (!evento || !(await podeGerirEvento(sessao, evento))) return NextResponse.json({ error: 'Sem permissão' }, { status: 403 })
 
     const linhas = await prisma.inscricao.findMany({ where: { evento_inscricao_id: evento.id }, orderBy: { criado_em: 'asc' } })
-    const csv = csvInscricoes(linhas.map(i => ({ ...i, membro: !!i.membro_id })))
+    const csv = csvInscricoes(linhas.map(i => ({ ...i, membro: !!i.membro_id })), lerCampos(evento.campos))
     return new NextResponse(csv, {
         headers: {
             'Content-Type': 'text/csv; charset=utf-8',

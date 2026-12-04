@@ -24,10 +24,11 @@ export default async function MembroLayoutWrapper({ children }: { children: Reac
     let gruposQueLidera: { id: number; nome: string }[] = []
     let eventosQueGere = 0
     let nAlertas = 0
+    let nRoteiros = 0
     try {
         const db = getTenantClient(session.tenantId)
         // Tudo em paralelo (a moldura corre em cada pagina)
-        ;[membro, tenantData, ativos, gruposQueLidera, eventosQueGere, nAlertas] = await Promise.all([
+        ;[membro, tenantData, ativos, gruposQueLidera, eventosQueGere, nAlertas, nRoteiros] = await Promise.all([
             db.membro.findUnique({
                 where: { id: session.membroId },
                 select: {
@@ -52,6 +53,8 @@ export default async function MembroLayoutWrapper({ children }: { children: Reac
                 },
             }).catch(() => 0),
             alertasDoMembro(session).then((a) => a.length).catch(() => 0),
+            // Roteiros (cantatas, eventos) em que a pessoa foi escolhida para editar
+            db.roteiro.count({ where: { tenant_id: session.tenantId, OR: [{ editores: { has: session.membroId } }, { criado_por: session.membroId }] } }).catch(() => 0),
         ])
     } catch (err) {
         console.error('[MEMBRO LAYOUT] Erro ao carregar dados:', err)
@@ -90,10 +93,11 @@ export default async function MembroLayoutWrapper({ children }: { children: Reac
     }
     if (temModulo(MODULOS.ACOLHIMENTO) && (permissoes.isAcolhimento || permissoes.isAdmin)) itensMais.push({ chave: 'acolhimento', texto: 'Acolhimento', href: '/departamentos/acolhimento/dashboard' })
     if (temModulo(MODULOS.HOLYRICS) && (permissoes.isMidia || permissoes.isAdmin)) itensMais.push({ chave: 'midia', texto: 'Mídia', href: '/midia/holyrics', detalhe: 'Holyrics' })
-    if (permissoes.isMidia || permissoes.isAdmin) itensMais.push({ chave: 'divulgar', texto: 'Agenda para divulgar', href: '/midia/agenda', detalhe: 'Telão, redes, impressão' })
-    if (permissoes.isMidia || permissoes.isAdmin) itensMais.push({ chave: 'divulgacao-culto', texto: 'Divulgação do culto', href: '/midia/divulgacao', detalhe: 'Artes do telão: oração, boas-vindas, oferta, Palavra' })
+    // Divulgação: um só item (Culto, Agenda e Artes são separadores da mesma página)
+    if (permissoes.isMidia || permissoes.isAdmin) itensMais.push({ chave: 'divulgacao-culto', texto: 'Divulgação', href: '/midia/divulgacao', detalhe: 'Artes do culto, agenda da semana e do mês, artes livres' })
     if (permissoes.isMidia || permissoes.isAdmin) itensMais.push({ chave: 'fotos-culto', texto: 'Fotos dos cultos', href: '/midia/fotos', detalhe: 'Álbuns, etiquetas e pedidos para retirar' })
     if (permissoes.isMidia || permissoes.isAdmin) itensMais.push({ chave: 'fundos-midia', texto: 'Banco de fundos', href: '/midia/fundos', detalhe: 'Fundos das artes, por categoria' })
+    if (nRoteiros > 0 || permissoes.isMidia || permissoes.isAdmin) itensMais.push({ chave: 'roteiros', texto: 'Roteiros', href: '/roteiros', detalhe: 'Cantatas e eventos: falas, vídeos, músicas' })
     if (temModulo(MODULOS.MESA_SOM) && (permissoes.isMidia || permissoes.isLouvor || permissoes.isAdmin)) itensMais.push({ chave: 'mesa', texto: 'Mesa de som', href: '/midia/mesax32' })
     if (temModulo(MODULOS.LUMIKIT) && (permissoes.isMidia || permissoes.isAdmin)) itensMais.push({ chave: 'luz', texto: 'Iluminação', href: '/midia/lumikit' })
     // Modulos que so aparecem se estiverem ligados no Cloud (e para quem tem acesso)

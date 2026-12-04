@@ -2127,6 +2127,7 @@ model EventoInscricao {
   convite_visivel     Boolean       @default(true)  // false = o convite não aparece (app, site, página pública); só a organização o vê
   divulgar_em         DateTime?     // convite só aparece a partir daqui (hora "de parede", como o início)
   mostrar_preco       Boolean       @default(true)  // false = "preço a combinar": sem preço nem forma de pagamento nas páginas públicas
+  data_a_definir      Boolean       @default(false) // true = o público vê "Data a definir" em vez do dia e hora (a data fica como referência interna)
   criado_em           DateTime      @default(now())
   tenant              Tenant        @relation(fields: [tenant_id], references: [id])
   grupo               Grupo?        @relation(fields: [grupo_id], references: [id], onDelete: SetNull)
@@ -2472,4 +2473,88 @@ model RotinaRegisto {
 
   @@index([tenant_id, evento_id, tipo])
   @@map("rotina_registos")
+}
+
+// Roteiro de um evento (ex.: cantata de Natal): blocos editáveis por várias pessoas, com histórico. 03/12/2026.
+model Roteiro {
+  id            String   @id @default(uuid())
+  tenant_id     Int
+  evento_id     Int?     // opcional: o evento da agenda a que pertence
+  titulo        String
+  editores      Int[]    @default([]) // membros que podem editar (além da administração e da Mídia)
+  leitores      Int[]    @default([]) // membros que só veem (atores, louvor, técnicos)
+  inicio_previsto      String?   // "20:00": hora prevista de início (para as horas de cada bloco)
+  ao_vivo_bloco_id     String?   // modo ao vivo: bloco atual (null = parado)
+  ao_vivo_inicio       DateTime? // quando começou o ao vivo
+  ao_vivo_bloco_desde  DateTime? // quando entrou o bloco atual
+  ao_vivo_por          Int?      // quem conduz
+  ao_vivo_registo      Json?     // [{ b: blocoId, t: ISO }] cada passagem de bloco
+  criado_por    Int?
+  criado_em     DateTime @default(now())
+  atualizado_em DateTime @updatedAt
+  blocos        RoteiroBloco[]
+
+  @@index([tenant_id])
+  @@map("roteiros")
+}
+
+model RoteiroBloco {
+  id             String   @id @default(uuid())
+  tenant_id      Int
+  roteiro_id     String
+  ordem          Float
+  tipo           String   // FALA | VIDEO | MUSICA | TECNICA | NOTA
+  rotulo         String?  // personagem, título da música, "Luz", ...
+  texto          String   @default("")
+  link           String?
+  tempos         String?  // ex.: 4:56–8:48
+  estado         String?  // MONTAR | ORIGINAL | GRAVAR | PRONTO | FALTA
+  duracao_seg    Int?     // duração prevista do momento
+  notas          Json?    // { luz, som, video, palco }: deixas das equipas neste momento
+  responsavel_id Int?     // quem trata do que falta
+  versao         Int      @default(1)
+  apagado        Boolean  @default(false)
+  editando_por   Int?
+  editando_desde DateTime?
+  atualizado_por Int?
+  criado_em      DateTime @default(now())
+  atualizado_em  DateTime @updatedAt
+  roteiro        Roteiro  @relation(fields: [roteiro_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, roteiro_id])
+  @@map("roteiro_blocos")
+}
+
+model RoteiroHistorico {
+  id         Int      @id @default(autoincrement())
+  tenant_id  Int
+  roteiro_id String
+  bloco_id   String
+  membro_id  Int?
+  acao       String   // CRIAR | EDITAR | APAGAR | MOVER | REPOR
+  antes      Json?
+  depois     Json?
+  criado_em  DateTime @default(now())
+
+  @@index([tenant_id, roteiro_id, criado_em])
+  @@map("roteiro_historico")
+}
+
+// Artes livres do Estúdio de artes (Mídia): aniversário, convite, congresso, aviso… 04/12/2026.
+// `dados` = os campos do tipo; `receita` = estilo, paleta, fotos e fundo (Receita normalizada). Sem relações.
+model Arte {
+  id             String   @id @default(uuid())
+  tenant_id      Int
+  tipo           String
+  titulo         String
+  evento_id      Int?
+  dados          Json
+  receita        Json
+  criado_por     Int?
+  atualizado_por Int?
+  criado_em      DateTime @default(now())
+  atualizado_em  DateTime @updatedAt
+
+  @@index([tenant_id, tipo])
+  @@map("artes")
 }

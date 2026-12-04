@@ -21,6 +21,7 @@ export type DadosModelo = {
     preletor: string
     livre: string          // texto livre a mais (vazio = sem)
     livreTam: string       // p | m | g
+    semData?: boolean      // arte sem data: não desenha o dia, a data nem a hora
 }
 
 type Props = { modelo: string; formato: RedeId; W: number; H: number; p: Paleta; d: DadosModelo; marca: string | null; letras: string; letrasEscuras: string; foto: ReactNode | null; caixa: Caixa }
@@ -88,9 +89,10 @@ function Logo({ marca, letras, alto, escuro }: { marca: string | null; letras: s
 function Arcos({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
     const yt = formato === 'youtube', story = formato === 'story'
     const destaque = p.c2
-    const dia = diaGrande(d.quando)
+    const sd = !!d.semData
+    const dia = sd ? '' : diaGrande(d.quando)
     const larg = yt ? 640 : 940
-    const tamDia = Math.round(Math.min(yt ? 150 : story ? 210 : 190, larg / (dia.length * 0.74)))
+    const tamDia = Math.round(Math.min(yt ? 150 : story ? 210 : 190, larg / (Math.max(dia.length, 1) * 0.74)))
     const tamTema = caber(d.grande, larg, yt ? 190 : story ? 330 : 260, 0.58, 34, yt ? 58 : 74)
     const esq = yt ? 64 : 76
     const pilula = (
@@ -116,12 +118,12 @@ function Arcos({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
             <div style={{ position: 'absolute', left: esq, top: yt ? 46 : story ? 120 : 70, display: 'flex' }}><Logo marca={marca} letras={letras} alto={yt ? 34 : 46} /></div>
             <div style={{ position: 'absolute', left: esq, bottom: yt ? 60 : story ? 220 : 90, width: larg, display: 'flex', flexDirection: 'column' }}>
                 {d.pequeno && <div style={{ display: 'flex', color: rgba('#ffffff', 0.85), fontFamily: 'Montserrat', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 6, fontSize: yt ? 20 : 26, marginBottom: 6 }}>{d.pequeno}</div>}
-                <div style={{ display: 'flex', color: '#fff', fontFamily: 'Montserrat', fontWeight: 900, fontSize: tamDia, lineHeight: 0.95, letterSpacing: -2 }}>{dia}</div>
-                <div style={{ display: 'flex', marginTop: yt ? 10 : 16 }}>
+                {!sd && <div style={{ display: 'flex', color: '#fff', fontFamily: 'Montserrat', fontWeight: 900, fontSize: tamDia, lineHeight: 0.95, letterSpacing: -2 }}>{dia}</div>}
+                <div style={{ display: 'flex', marginTop: sd ? 0 : yt ? 10 : 16 }}>
                     <Titulo texto={d.grande} tam={tamTema} cor="#fff" destaque={{ color: destaque }} largura={larg} estilo={{ fontFamily: 'Montserrat', fontWeight: 700 }} linhaAlt={1.08} />
                 </div>
-                <div style={{ display: 'flex', width: yt ? 70 : 90, height: yt ? 5 : 7, backgroundColor: destaque, borderRadius: 4, marginTop: yt ? 16 : 22, marginBottom: yt ? 18 : 26 }} />
-                <div style={{ display: 'flex' }}>{pilula}</div>
+                <div style={{ display: 'flex', width: yt ? 70 : 90, height: yt ? 5 : 7, backgroundColor: destaque, borderRadius: 4, marginTop: yt ? 16 : 22, marginBottom: sd ? 0 : yt ? 18 : 26 }} />
+                {!sd && <div style={{ display: 'flex' }}>{pilula}</div>}
                 {d.preletor && <div style={{ display: 'flex', marginTop: yt ? 14 : 22, color: rgba('#ffffff', 0.9), fontFamily: 'Montserrat', fontWeight: 500, fontSize: yt ? 22 : 30 }}>{d.preletor}</div>}
                 <TextoLivre texto={d.livre} tam={d.livreTam} base={yt ? 24 : 32} largura={larg} box={{ marginTop: yt ? 14 : 22, borderLeft: `6px solid ${destaque}`, paddingLeft: 16 }} estilo={{ color: '#fff', fontFamily: 'Montserrat', fontWeight: 500 }} />
             </div>
@@ -135,7 +137,8 @@ function Arcos({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
 function ArcoClaro({ formato, W, H, p, d, marca, letrasEscuras, foto, caixa }: Props) {
     const yt = formato === 'youtube', story = formato === 'story'
     const fundo = '#F3F1EC', tinta = p.claroTexto
-    const dia = diaGrande(d.quando)
+    const sd = !!d.semData
+    const dia = sd ? '' : diaGrande(d.quando)
     const meio = Math.ceil(dia.length / 2)
     const larg = yt ? 600 : 900
     const tam = caber(d.grande.toUpperCase(), larg, yt ? 300 : story ? 420 : 230, 0.5, 40, yt ? 96 : story ? 120 : 92, 1.02)
@@ -144,10 +147,10 @@ function ArcoClaro({ formato, W, H, p, d, marca, letrasEscuras, foto, caixa }: P
     return (
         <div style={{ width: W, height: H, display: 'flex', position: 'relative', backgroundColor: fundo, overflow: 'hidden' }}>
             {/* o dia, gigante e quase invisível, por trás */}
-            <div style={{ position: 'absolute', left: yt ? -20 : -30, top: yt ? -40 : story ? 1180 : 820, display: 'flex', flexDirection: 'column', fontFamily: 'Oswald', fontWeight: 700, color: rgba(tinta, 0.06), fontSize: yt ? 330 : 420, lineHeight: 0.86 }}>
+            {!sd && <div style={{ position: 'absolute', left: yt ? -20 : -30, top: yt ? -40 : story ? 1180 : 820, display: 'flex', flexDirection: 'column', fontFamily: 'Oswald', fontWeight: 700, color: rgba(tinta, 0.06), fontSize: yt ? 330 : 420, lineHeight: 0.86 }}>
                 <div style={{ display: 'flex' }}>{dia.slice(0, meio)}</div>
                 <div style={{ display: 'flex' }}>{dia.slice(meio)}</div>
-            </div>
+            </div>}
             {/* o cartão em arco com a foto */}
             <div style={{ position: 'absolute', display: 'flex', overflow: 'hidden', ...caixa, borderTopLeftRadius: raio, borderTopRightRadius: raio, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, backgroundColor: p.c1, backgroundImage: `radial-gradient(circle at 50% 35%, ${p.c2} 0%, ${p.c1} 70%)` }}>
                 {foto}
@@ -156,7 +159,7 @@ function ArcoClaro({ formato, W, H, p, d, marca, letrasEscuras, foto, caixa }: P
                 <div style={{ display: 'flex', marginBottom: yt ? 26 : 30 }}><Logo marca={marca} letras={letrasEscuras} alto={yt ? 26 : 34} escuro /></div>
                 <Titulo texto={d.grande.toUpperCase()} tam={tam} cor={tinta} destaque={{ color: p.c1 }} largura={larg} centro estilo={{ fontFamily: 'Oswald', fontWeight: 700, letterSpacing: 1 }} espaco={0.22} linhaAlt={1.02} />
                 {(d.preletor || d.pequeno) && <div style={{ display: 'flex', marginTop: yt ? 22 : 28, color: tinta, fontFamily: 'Playfair', fontStyle: 'italic', fontWeight: 700, fontSize: yt ? 30 : 40 }}>{d.preletor || d.pequeno}</div>}
-                <div style={{ display: 'flex', marginTop: yt ? 22 : 30, border: `3px solid ${tinta}`, borderRadius: 50, padding: yt ? '8px 26px' : '12px 34px', color: tinta, fontFamily: 'Montserrat', fontWeight: 700, fontSize: yt ? 24 : 32, letterSpacing: 1 }}>{`${dataCurta(d.quando)} · ${horaGrande(d.hora)}`}</div>
+                {!sd && <div style={{ display: 'flex', marginTop: yt ? 22 : 30, border: `3px solid ${tinta}`, borderRadius: 50, padding: yt ? '8px 26px' : '12px 34px', color: tinta, fontFamily: 'Montserrat', fontWeight: 700, fontSize: yt ? 24 : 32, letterSpacing: 1 }}>{`${dataCurta(d.quando)} · ${horaGrande(d.hora)}`}</div>}
                 <TextoLivre texto={d.livre} tam={d.livreTam} base={yt ? 24 : 32} largura={larg} centro box={{ marginTop: yt ? 18 : 24 }} estilo={{ color: tinta, fontFamily: 'Playfair', fontStyle: 'italic', fontWeight: 700 }} />
             </div>
         </div>
@@ -197,7 +200,7 @@ function Elegante({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
             </div>
             <div style={{ position: 'absolute', left: esq, bottom: yt ? 60 : story ? 200 : 90, display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex' }}>
-                    {pilula(`${dataCurta(d.quando)} · ${horaGrande(d.hora)}`)}
+                    {d.semData ? null : pilula(`${dataCurta(d.quando)} · ${horaGrande(d.hora)}`)}
                     {d.preletor ? pilula(d.preletor) : null}
                 </div>
                 <TextoLivre texto={d.livre} tam={d.livreTam} base={yt ? 22 : 30} largura={larg} box={{ marginTop: yt ? 16 : 24 }} estilo={{ color: '#fff', fontFamily: 'Playfair', fontStyle: 'italic', fontWeight: 700 }} />
@@ -220,7 +223,8 @@ function Faixas({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
     const fusao = yt
         ? `linear-gradient(90deg, ${base} 0%, ${base} 36%, ${rgba(base, 0.7)} 52%, ${rgba(base, 0)} 72%)`
         : `linear-gradient(0deg, ${base} 0%, ${base} ${story ? 38 : 40}%, ${rgba(base, 0.7)} ${story ? 44 : 47}%, ${rgba(base, 0)} ${story ? 52 : 55}%)`
-    const data = `${d.quando.toUpperCase()} · ${horaGrande(d.hora)}`
+    const sd = !!d.semData
+    const data = sd ? '' : `${d.quando.toUpperCase()} · ${horaGrande(d.hora)}`
     return (
         <div style={{ width: W, height: H, display: 'flex', position: 'relative', backgroundColor: base, overflow: 'hidden' }}>
             <div style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, display: 'flex', backgroundImage: `radial-gradient(circle at ${yt ? '85% 40%' : '70% 25%'}, ${rgba(p.c1, 0.5)} 0%, ${rgba(p.c1, 0)} 50%)` }} />
@@ -247,7 +251,7 @@ function Faixas({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
             <div style={{ position: 'absolute', left: esq, ...(yt ? { top: 120, bottom: 50, justifyContent: 'center' } : { top: yBanda + 165 }), width: larg, display: 'flex', flexDirection: 'column' }}>
                 {d.pequeno && <div style={{ display: 'flex', color: p.acento, fontFamily: 'Montserrat', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 7, fontSize: yt ? 20 : 26, marginBottom: 8 }}>{d.pequeno}</div>}
                 <Titulo texto={d.grande.toUpperCase()} tam={tam} cor="#fff" destaque={{ color: p.acento }} largura={larg} estilo={{ fontFamily: 'Anton', letterSpacing: 1 }} espaco={0.2} linhaAlt={1.02} />
-                {yt && <div style={{ display: 'flex', alignSelf: 'flex-start', marginTop: 18, backgroundColor: p.acento, color: base, fontFamily: 'Anton', textTransform: 'uppercase', letterSpacing: 2, fontSize: 30, padding: '4px 16px', borderRadius: 4 }}>{data}</div>}
+                {yt && !sd && <div style={{ display: 'flex', alignSelf: 'flex-start', marginTop: 18, backgroundColor: p.acento, color: base, fontFamily: 'Anton', textTransform: 'uppercase', letterSpacing: 2, fontSize: 30, padding: '4px 16px', borderRadius: 4 }}>{data}</div>}
                 {d.preletor && <div style={{ display: 'flex', marginTop: yt ? 16 : 20, color: '#fff', fontFamily: 'Montserrat', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 4, fontSize: yt ? 22 : 30 }}>{d.preletor}</div>}
                 <TextoLivre texto={d.livre} tam={d.livreTam} base={yt ? 24 : 32} largura={larg} box={{ marginTop: yt ? 14 : 18, backgroundColor: p.acento, padding: '4px 18px', borderRadius: 4, alignSelf: 'flex-start' }} estilo={{ color: base, fontFamily: 'Anton', textTransform: 'uppercase', letterSpacing: 1 }} />
             </div>
@@ -275,7 +279,7 @@ function Moldura({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
                 <div style={{ display: 'flex', width: 14, height: 14, margin: '0 16px', transform: 'rotate(45deg)', backgroundColor: p.acento }} />
                 <div style={{ display: 'flex', width: yt ? 90 : 140, height: 2, backgroundColor: rgba(p.acento, 0.8) }} />
             </div>
-            <div style={{ display: 'flex', marginTop: yt ? 16 : 24, color: p.acento, fontFamily: 'Montserrat', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 5, fontSize: yt ? 22 : 31 }}>{`${d.quando.toUpperCase()} · ${horaGrande(d.hora)}`}</div>
+            {!d.semData && <div style={{ display: 'flex', marginTop: yt ? 16 : 24, color: p.acento, fontFamily: 'Montserrat', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 5, fontSize: yt ? 22 : 31 }}>{`${d.quando.toUpperCase()} · ${horaGrande(d.hora)}`}</div>}
             {d.preletor && <div style={{ display: 'flex', marginTop: yt ? 10 : 16, color: '#fff', fontFamily: 'Playfair', fontStyle: 'italic', fontWeight: 700, fontSize: yt ? 26 : 38 }}>{d.preletor}</div>}
             <TextoLivre texto={d.livre} tam={d.livreTam} base={yt ? 22 : 30} largura={larg} centro box={{ marginTop: yt ? 12 : 18 }} estilo={{ color: rgba('#ffffff', 0.9), fontFamily: 'Montserrat', fontWeight: 500 }} />
         </div>
@@ -316,6 +320,7 @@ function Horizonte({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
     const larg = yt ? 560 : 900
     const tam = caber(d.grande.toUpperCase(), larg, yt ? 190 : story ? 260 : 200, 0.86, 34, yt ? 56 : story ? 90 : 78, 1.05)
     const data = `${d.quando.toUpperCase()} · ${horaGrande(d.hora)}`
+    const sd = !!d.semData
     const titulo = (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: yt ? 'flex-start' : 'center', width: larg }}>
             {d.pequeno && <div style={{ display: 'flex', color: p.acento, fontFamily: 'Montserrat', fontWeight: 500, textTransform: 'uppercase', letterSpacing: 14, fontSize: yt ? 17 : 24, marginBottom: 14 }}>{d.pequeno}</div>}
@@ -324,8 +329,8 @@ function Horizonte({ formato, W, H, p, d, marca, letras, foto, caixa }: Props) {
     )
     const pe = (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: yt ? 'flex-start' : 'center', width: larg }}>
-            <div style={{ display: 'flex', border: `3px solid ${p.acento}`, borderRadius: 50, padding: yt ? '6px 22px' : '10px 32px', color: '#fff', fontFamily: 'Montserrat', fontWeight: 700, letterSpacing: 4, fontSize: yt ? 22 : 31 }}>{data}</div>
-            {d.preletor && <div style={{ display: 'flex', marginTop: yt ? 14 : 18, color: p.acento, fontFamily: 'Montserrat', fontWeight: 500, textTransform: 'uppercase', letterSpacing: 6, fontSize: yt ? 20 : 28 }}>{d.preletor}</div>}
+            {!sd && <div style={{ display: 'flex', border: `3px solid ${p.acento}`, borderRadius: 50, padding: yt ? '6px 22px' : '10px 32px', color: '#fff', fontFamily: 'Montserrat', fontWeight: 700, letterSpacing: 4, fontSize: yt ? 22 : 31 }}>{data}</div>}
+            {d.preletor && <div style={{ display: 'flex', marginTop: sd ? 0 : yt ? 14 : 18, color: p.acento, fontFamily: 'Montserrat', fontWeight: 500, textTransform: 'uppercase', letterSpacing: 6, fontSize: yt ? 20 : 28 }}>{d.preletor}</div>}
             <TextoLivre texto={d.livre} tam={d.livreTam} base={yt ? 22 : 30} largura={larg} centro={!yt} box={{ marginTop: yt ? 14 : 16 }} estilo={{ color: rgba('#ffffff', 0.92), fontFamily: 'Playfair', fontStyle: 'italic', fontWeight: 700 }} />
         </div>
     )
@@ -383,7 +388,7 @@ function Editorial({ formato, W, H, p, d, marca, letrasEscuras, foto, caixa }: P
                 )}
                 <Titulo texto={d.grande} tam={tam} cor={tinta} destaque={{ color: p.c1, fontStyle: 'italic' }} largura={larg} estilo={{ fontFamily: 'DMSerif', letterSpacing: -2 }} espaco={0.22} linhaAlt={1.0} />
                 <div style={{ display: 'flex', width: yt ? 90 : 120, height: 4, backgroundColor: tinta, marginTop: yt ? 18 : 24 }} />
-                <div style={{ display: 'flex', marginTop: yt ? 14 : 20, color: tinta, fontFamily: 'Montserrat', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 4, fontSize: yt ? 21 : 29 }}>{`${d.quando.toUpperCase()} · ${horaGrande(d.hora)}`}</div>
+                {!d.semData && <div style={{ display: 'flex', marginTop: yt ? 14 : 20, color: tinta, fontFamily: 'Montserrat', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 4, fontSize: yt ? 21 : 29 }}>{`${d.quando.toUpperCase()} · ${horaGrande(d.hora)}`}</div>}
                 {d.preletor && <div style={{ display: 'flex', marginTop: yt ? 8 : 12, color: tinta, fontFamily: 'DMSerif', fontStyle: 'italic', fontSize: yt ? 28 : 40 }}>{d.preletor}</div>}
                 <TextoLivre texto={d.livre} tam={d.livreTam} base={yt ? 22 : 30} largura={larg} box={{ marginTop: yt ? 14 : 18, borderLeft: `6px solid ${p.c1}`, paddingLeft: 16 }} estilo={{ color: tinta, fontFamily: 'Montserrat', fontWeight: 500 }} />
             </div>

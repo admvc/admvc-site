@@ -1,7 +1,6 @@
 // Agenda para a Mídia: a "Programação da semana" com fotos (editável), a imagem para o telão, a das redes sociais e a
 // versão para imprimir. O ecrã é todo um componente de cliente (components/midia/AgendaDivulgarClient.tsx), pensado
 // para o telemóvel: separadores, setas para mudar de semana/mês e uma barra fixa com Descarregar e Partilhar.
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getSessionData } from '@/lib/auth-utils'
 import { getTenantClient } from '@/lib/prisma'
@@ -9,6 +8,7 @@ import { podeFazerAgenda } from '@/lib/agenda-midia'
 import { segundaDaSemana } from '@/lib/agenda'
 import { TEMAS_AGENDA } from '@/lib/agenda-temas'
 import AgendaDivulgarClient from '@/components/midia/AgendaDivulgarClient'
+import AbasDivulgacao from '@/components/midia/AbasDivulgacao'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,10 +28,10 @@ export default async function AgendaMidia({ searchParams }: { searchParams: Prom
     return (
         <div className="app-novo min-h-screen">
             <main className="mx-auto max-w-2xl space-y-5 px-4 pt-20 pb-56 md:pt-8">
-                <header>
-                    <h1 className="text-[24px] font-bold">Agenda para divulgar</h1>
+                <header className="space-y-3">
+                    <h1 className="text-[24px] font-bold">Divulgação</h1>
+                    <AbasDivulgacao atual="agenda" />
                     <p className="text-[16px] a-suave">Os eventos vêm da Agenda da igreja. Mude lá o que estiver errado e volte aqui.</p>
-                    <Link href="/midia/divulgacao" className="a-foco mt-2 inline-flex min-h-[44px] items-center text-[16px] font-semibold underline">Artes de um culto (oração, boas-vindas, oferta, Palavra) →</Link>
                 </header>
                 <AgendaDivulgarClient
                     hoje={hoje} segundaHoje={segundaDaSemana(hoje)} c={c}

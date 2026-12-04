@@ -13,7 +13,7 @@ import { ajustePorOmissao, caixaFoto, enquadrarFoto, enquadrarRecorte, lerAjuste
 import { ModeloRede, TextoLivre } from '@/lib/divulgacao-redes-modelos'
 import { lerModeloRedes } from '@/lib/divulgacao'
 
-type Dados = { livre: string; livreTam: string; titulo: string; subtitulo: string; quando: string; hora: string; preletor: string; foto: string | null; fw: number; fh: number; foco: string; tinta: number; recorte: boolean; fundo: string | null; ajuste: Ajuste | null; modelo: string; tema: string; estadoCapa: string; selo: string }
+type Dados = { livre: string; livreTam: string; titulo: string; subtitulo: string; quando: string; hora: string; preletor: string; foto: string | null; fw: number; fh: number; foco: string; tinta: number; recorte: boolean; fundo: string | null; ajuste: Ajuste | null; modelo: string; tema: string; estadoCapa: string; selo: string; semData: boolean }
 
 /** O selo do estado da capa do YouTube (canto de baixo à direita): vermelho em direto, a data no arquivo. Só com `estadoCapa` no pedido. */
 function Selo({ estado, texto, p }: { estado: string; texto: string; p: Paleta }) {
@@ -78,7 +78,7 @@ function Rede({ formato, p, d, marca, letras }: { formato: RedeId; p: Paleta; d:
         const foto = d.foto ? (d.recorte ? recortado(d, caixa, p) : corte(d, caixa)) : null
         const arte = (
             <ModeloRede modelo={d.modelo} formato={formato} W={W} H={H} p={p} marca={marca} letras={letras.claras} letrasEscuras={letras.escuras} foto={foto} caixa={caixa}
-                d={{ grande: d.tema || d.titulo, pequeno: d.tema ? d.titulo.replace(/[*|]/g, ' ').replace(/\s+/g, ' ').trim() : d.subtitulo, quando: d.quando, hora: d.hora, preletor: d.preletor, livre: d.livre, livreTam: d.livreTam }} />
+                d={{ grande: d.tema || d.titulo, pequeno: d.tema ? d.titulo.replace(/[*|]/g, ' ').replace(/\s+/g, ' ').trim() : d.subtitulo, quando: d.quando, hora: d.hora, preletor: d.preletor, livre: d.livre, livreTam: d.livreTam, semData: d.semData }} />
         )
         if (!d.estadoCapa) return arte
         return <div style={{ width: W, height: H, display: 'flex', position: 'relative' }}>{arte}<Selo estado={d.estadoCapa} texto={d.selo} p={p} /></div>
@@ -105,8 +105,8 @@ function Rede({ formato, p, d, marca, letras }: { formato: RedeId; p: Paleta; d:
     const texto = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: horizontal ? 22 : 26, width: larg, ...alinhar }}>
             {d.subtitulo && <div style={{ display: 'flex', fontFamily: 'Montserrat', fontWeight: 700, textTransform: 'uppercase', letterSpacing: horizontal ? 7 : 9, color: p.acento, fontSize: horizontal ? 22 : story ? 30 : 26 }}>{d.subtitulo}</div>}
-            <div style={{ display: 'flex', fontFamily: 'Cinzel', fontWeight: 700, textTransform: 'uppercase', lineHeight: 1, letterSpacing: 2, color: p.texto, fontSize: tam, width: larg, justifyContent: centro ? 'center' : 'flex-start', textShadow: '0 4px 24px rgba(0,0,0,0.35)' }}>{titulo}</div>
-            <div style={{ display: 'flex', backgroundColor: p.acento, color: base, fontFamily: 'Montserrat', fontWeight: 900, textTransform: 'uppercase', letterSpacing: 2, borderRadius: 6, padding: horizontal ? '10px 20px' : '13px 26px', fontSize: tamFaixa }}>{`${d.quando} · ${d.hora}`}</div>
+            <div style={{ display: 'flex', fontFamily: 'Cinzel', fontWeight: 700, textTransform: 'uppercase', lineHeight: 1, letterSpacing: 2, color: p.texto, fontSize: tam, width: larg, justifyContent: centro ? 'center' : 'flex-start', ...(d.foto ? { textShadow: '0 4px 24px rgba(0,0,0,0.35)' } : {}) }}>{titulo}</div>
+            {!d.semData && <div style={{ display: 'flex', backgroundColor: p.acento, color: base, fontFamily: 'Montserrat', fontWeight: 900, textTransform: 'uppercase', letterSpacing: 2, borderRadius: 6, padding: horizontal ? '10px 20px' : '13px 26px', fontSize: tamFaixa }}>{`${d.quando} · ${d.hora}`}</div>}
             {d.preletor && (
                 <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'Montserrat', color: p.texto, ...alinhar }}>
                     <div style={{ display: 'flex', fontWeight: 500, textTransform: 'uppercase', letterSpacing: 7, opacity: 0.8, fontSize: Math.round(tamPreletor * 0.55) }}>Preletor</div>
@@ -179,7 +179,7 @@ export async function desenharRede(q: URLSearchParams, escala = 1): Promise<Imag
     const d: Dados = {
         titulo: corta('titulo', 60) || 'Culto', subtitulo: corta('subtitulo', 40), quando: corta('quando', 30), hora: corta('hora', 10),
         preletor: corta('preletor', 60), foto: fotoPermitida(q.get('foto')), fw: Number(q.get('fw')) || 0, fh: Number(q.get('fh')) || 0, foco, tinta,
-        recorte: q.get('recorte') === '1', fundo: null, ajuste: lerAjuste(q.get('aj')), modelo: lerModeloRedes(q.get('modelo')), tema: corta('tema', 120), livre: corta('livre', 120), livreTam: corta('livreTam', 1) || 'm', estadoCapa: corta('estadoCapa', 10), selo: corta('selo', 30),
+        recorte: q.get('recorte') === '1', fundo: null, ajuste: lerAjuste(q.get('aj')), modelo: lerModeloRedes(q.get('modelo')), tema: corta('tema', 120), livre: corta('livre', 120), livreTam: corta('livreTam', 1) || 'm', estadoCapa: corta('estadoCapa', 10), selo: corta('selo', 30), semData: q.get('semData') === '1',
     }
     const [fonts, marca, fundo] = await Promise.all([carregarFontes(), carregarPomba(), lerFundo(q.get('fundo'))])
     d.fundo = fundo

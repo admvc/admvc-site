@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import prisma from '@/lib/prisma'
 import type { SessionData } from '@/lib/auth-utils'
-import { inscricoesAbertas, conviteDivulgado, dataDoEvento } from '@/lib/inscricoes'
+import { inscricoesAbertas, conviteDivulgado, quandoDoEvento } from '@/lib/inscricoes'
 import { mesmoTelefone } from '@/lib/visitante-registo'
 import { ClipboardList } from 'lucide-react'
 import QRCode from 'react-qr-code'
@@ -16,7 +16,7 @@ export default async function InscricoesAbertas({ sessao }: { sessao: SessionDat
             orderBy: { inicio: 'asc' },
             select: {
                 id: true, slug: true, titulo: true, inicio: true, inscricoes_ate: true, estado: true, local: true,
-                preco_eur: true, pagamento: true, cor_principal: true, convite_visivel: true, divulgar_em: true, mostrar_preco: true,
+                preco_eur: true, pagamento: true, cor_principal: true, convite_visivel: true, divulgar_em: true, mostrar_preco: true, data_a_definir: true,
                 inscricoes: { where: { estado: { not: 'CANCELADA' } }, select: { membro_id: true, telefone: true, estado: true, pago: true, codigo: true } },
             },
         }),
@@ -30,7 +30,6 @@ export default async function InscricoesAbertas({ sessao }: { sessao: SessionDat
             {abertos.map(e => {
                 const minha = e.inscricoes.find(i => i.membro_id === sessao.membroId
                     || mesmoTelefone(i.telefone, membro?.phone_1) || mesmoTelefone(i.telefone, membro?.phone_2))
-                const { dia, hora } = dataDoEvento(e.inicio)
                 const cobra = e.mostrar_preco && !!e.preco_eur && e.preco_eur > 0
                 return (
                     <CartaoFechavel key={e.id} id={`inscricao-${e.slug}`} titulo={e.titulo}>
@@ -42,7 +41,7 @@ export default async function InscricoesAbertas({ sessao }: { sessao: SessionDat
                                     {minha ? 'A tua inscrição' : 'Inscrições abertas'}
                                 </p>
                                 <h2 className="text-[19px] font-bold leading-tight">{e.titulo}</h2>
-                                <p className="text-[15px] a-suave first-letter:uppercase">{dia} · {hora}{e.local ? ` · ${e.local}` : ''}</p>
+                                <p className="text-[15px] a-suave first-letter:uppercase">{quandoDoEvento(e)}{e.local ? ` · ${e.local}` : ''}</p>
                             </div>
                         </div>
                         {minha ? (

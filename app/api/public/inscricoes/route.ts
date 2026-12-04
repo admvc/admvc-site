@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { rateLimit, ipDoPedido } from '@/lib/rate-limit'
-import { inscricoesAbertas, conviteDivulgado } from '@/lib/inscricoes'
+import { inscricoesAbertas, conviteDivulgado, resumoDaDescricao, vagasRestantes } from '@/lib/inscricoes'
 import { igrejaPublica } from '@/lib/inscricoes-acesso'
 import { urlDoPortal } from '@/lib/redefinir-senha'
 
@@ -22,11 +22,13 @@ export async function GET(request: Request) {
         const eventos = await prisma.eventoInscricao.findMany({
             where: { tenant_id: igreja.id, estado: 'ABERTO' },
             orderBy: { inicio: 'asc' },
-            select: { slug: true, titulo: true, subtitulo: true, inicio: true, inscricoes_ate: true, estado: true, local: true, preco_eur: true, mostrar_preco: true, convite_visivel: true, divulgar_em: true, cor_principal: true },
+            select: { slug: true, titulo: true, subtitulo: true, inicio: true, inscricoes_ate: true, estado: true, local: true, preco_eur: true, mostrar_preco: true, convite_visivel: true, divulgar_em: true, cor_principal: true, descricao: true, imagem_url: true, vagas: true, data_a_definir: true, _count: { select: { inscricoes: { where: { estado: { not: 'CANCELADA' } } } } } },
         })
         const data = eventos.filter(e => inscricoesAbertas(e) && conviteDivulgado(e)).map(e => ({
-            slug: e.slug, titulo: e.titulo, subtitulo: e.subtitulo, inicio: e.inicio, local: e.local,
+            slug: e.slug, titulo: e.titulo, subtitulo: e.subtitulo, inicio: e.data_a_definir ? null : e.inicio, local: e.local,
             preco_eur: e.mostrar_preco ? e.preco_eur : null, preco_a_combinar: !e.mostrar_preco, cor: e.cor_principal, url: `${origem}/i/${e.slug}`,
+            data_a_definir: e.data_a_definir, resumo: resumoDaDescricao(e.descricao), vagas_restantes: vagasRestantes(e.vagas, e._count.inscricoes),
+            imagem: e.imagem_url ? (/^https?:\/\//.test(e.imagem_url) ? e.imagem_url : `${origem}${e.imagem_url.startsWith('/') ? '' : '/'}${e.imagem_url}`) : null,
         }))
         return NextResponse.json({ ok: true, data })
     } catch (error) {

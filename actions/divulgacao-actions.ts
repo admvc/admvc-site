@@ -10,7 +10,7 @@ import { requireAuth } from '@/lib/auth-utils'
 import prisma, { getTenantClient } from '@/lib/prisma'
 import { podeFazerAgenda } from '@/lib/agenda-midia'
 import { PECAS, REDES } from '@/lib/divulgacao'
-import { normalizarReceita } from '@/lib/divulgacao-kit'
+import { normalizarReceita, receitaParaCopiar } from '@/lib/divulgacao-kit'
 import { URL_BLOB, lerPublicado, pastaPublicada, type ItemPublicado } from '@/lib/divulgacao-publicacao'
 
 type R = { ok: true } | { ok: false; error: string }
@@ -35,6 +35,76 @@ export async function guardarKitDivulgacao(eventoId: number, receita: unknown): 
         return { ok: true }
     } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Não foi possível guardar.' }
+    }
+}
+
+/**
+ * "Copiar de…": as artes de outro culto passam para este (sem a data escrita à mão). Substitui o que este tinha guardado;
+ * a publicação deste culto não muda (publica-se de novo quando estiver pronto).
+ */
+export async function copiarKitDeOutroCulto(destinoId: number, origemId: number): Promise<R> {
+    try {
+        const sessao = await requireAuth()
+        if (!(await podeFazerAgenda(sessao))) return { ok: false, error: 'Só a Mídia e a administração.' }
+        if (![destinoId, origemId].every((n) => Number.isInteger(n) && n > 0) || destinoId === origemId) return { ok: false, error: 'Pedido inválido.' }
+        const db = getTenantClient(sessao.tenantId)
+        const [destino, origem] = await Promise.all([
+            db.evento.findFirst({ where: { id: destinoId }, select: { id: true } }),
+            db.kitDivulgacao.findFirst({ where: { evento_id: origemId }, select: { receita: true } }),
+        ])
+        if (!destino) return { ok: false, error: 'Culto não encontrado.' }
+        if (!origem) return { ok: false, error: 'Esse culto não tem artes guardadas.' }
+        const r = receitaParaCopiar(normalizarReceita(origem.receita))
+        const ja = await db.kitDivulgacao.findFirst({ where: { evento_id: destinoId }, select: { id: true } })
+        if (ja) await db.kitDivulgacao.update({ where: { id: ja.id }, data: { receita: r } })
+        else await db.kitDivulgacao.create({ data: { evento_id: destinoId, receita: r } as never })
+        revalidatePath('/midia/divulgacao')
+        return { ok: true }
+    } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Não foi possível copiar.' }
+    }
+}
+
+/** O evento do dia seguinte a este (para "Repetir no dia seguinte"): o do mesmo nome, senão o primeiro desse dia; null se não houver. */
+export async function eventoDoDiaSeguinte(eventoId: number): Promise<{ ok: true; seguinte: { id: number; nome: string; data: string } | null; sugestao: { nome: string; data: string } } | { ok: false; error: string }> {
+    const sessao = await requireAuth()
+    if (!(await podeFazerAgenda(sessao))) return { ok: false, error: 'Só a Mídia e a administração.' }
+    const db = getTenantClient(sessao.tenantId)
+    const e = await db.evento.findFirst({ where: { id: eventoId }, select: { nome: true, data: true } })
+    if (!e) return { ok: false, error: 'Culto não encontrado.' }
+    const dia = new Date(Date.UTC(e.data.getUTCFullYear(), e.data.getUTCMonth(), e.data.getUTCDate() + 1))
+    const doDia = await db.evento.findMany({ where: { data: { gte: dia, lt: new Date(dia.getTime() + 86400000) } }, orderBy: { data: 'asc' }, select: { id: true, nome: true, data: true } })
+    const igual = doDia.find((x) => x.nome.trim().toLowerCase() === e.nome.trim().toLowerCase()) ?? doDia[0] ?? null
+    return { ok: true, seguinte: igual ? { id: igual.id, nome: igual.nome, data: igual.data.toISOString() } : null, sugestao: { nome: e.nome, data: new Date(e.data.getTime() + 86400000).toISOString() } }
+}
+
+/**
+ * "Repetir no dia seguinte" (eventos de vários dias, ex.: congresso): copia as artes para o evento do dia seguinte;
+ * se ainda não existir, cria-o na Agenda com o mesmo nome, tipo, casa e hora. Devolve o id para abrir.
+ */
+export async function repetirNoDiaSeguinte(eventoId: number, criarSeFaltar: boolean): Promise<{ ok: true; id: number; criado: boolean } | { ok: false; error: string }> {
+    try {
+        const sessao = await requireAuth()
+        if (!(await podeFazerAgenda(sessao))) return { ok: false, error: 'Só a Mídia e a administração.' }
+        const db = getTenantClient(sessao.tenantId)
+        const e = await db.evento.findFirst({ where: { id: eventoId }, select: { nome: true, data: true, tipo: true, congregacao_id: true } })
+        if (!e) return { ok: false, error: 'Culto não encontrado.' }
+        const kit = await db.kitDivulgacao.findFirst({ where: { evento_id: eventoId }, select: { id: true } })
+        if (!kit) return { ok: false, error: 'Guarde primeiro as artes deste culto.' }
+        const v = await eventoDoDiaSeguinte(eventoId)
+        if ('error' in v) return { ok: false, error: v.error }
+        let id = v.seguinte?.id ?? null, criado = false
+        if (!id) {
+            if (!criarSeFaltar) return { ok: false, error: 'Não há evento no dia seguinte.' }
+            const novo = await db.evento.create({ data: { nome: e.nome, data: new Date(e.data.getTime() + 86400000), tipo: e.tipo, congregacao_id: e.congregacao_id } as never, select: { id: true } })
+            id = novo.id; criado = true
+        }
+        const c = await copiarKitDeOutroCulto(id, eventoId)
+        if ('error' in c) return { ok: false, error: c.error }
+        revalidatePath('/membros/agenda')
+        return { ok: true, id, criado }
+    } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Não foi possível repetir.' }
     }
 }
 

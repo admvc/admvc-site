@@ -63,6 +63,19 @@ export function quandoEscrito(texto: string, auto: { quando: string; hora: strin
     return { quando: q || auto.quando, hora: h || auto.hora }
 }
 
+/**
+ * A receita de outro culto, pronta a usar neste (Copiar de… / Repetir no dia seguinte): fica tudo — estilo, cores, fotos,
+ * títulos, textos, capa do YouTube — menos a data escrita à mão (geral e afinada por formato), que passa a ser a do culto novo.
+ */
+export function receitaParaCopiar(r: Receita): Receita {
+    const afinar: Receita['afinar'] = {}
+    for (const [f, t] of Object.entries(r.afinar) as [FormatoTexto, TextosAfinados][]) {
+        const { quando: _q, ...resto } = t
+        if (Object.keys(resto).length) afinar[f] = resto
+    }
+    return { ...r, quandoTexto: '', afinar }
+}
+
 export const PECAS_POR_OMISSAO: PecaId[] = ['capa', 'oracao', 'oracao-dirigida', 'neutro', 'boas-vindas', 'oferta', 'palavra']
 export const REDES_POR_OMISSAO: RedeId[] = ['post', 'story', 'youtube']
 
@@ -154,7 +167,7 @@ function lerCantina(x: unknown, base: Receita['cantina']): Receita['cantina'] {
 }
 
 /** O pedido (para /api/divulgacao/imagem ou desenharArte) de uma peça deste kit. dia = AAAA-MM-DD do culto. */
-export function paramsDaPeca(r: Receita, peca: PecaId, dia: string, ev?: { nome: string; data: Date }): URLSearchParams {
+export function paramsDaPeca(r: Receita, peca: PecaId, dia: string, ev?: { nome: string; data: Date }, opcoes?: { semData?: boolean }): URLSearchParams {
     const q = new URLSearchParams({ peca, estilo: r.estilo, paleta: r.paleta, dia })
     const t = textosPara(r, 'telao')
     if (t.livre) { q.set('livre', t.livre); if (r.textoLivreTam !== 'm') q.set('livreTam', r.textoLivreTam) }
@@ -163,7 +176,8 @@ export function paramsDaPeca(r: Receita, peca: PecaId, dia: string, ev?: { nome:
         const titulo = semDestaque(t.titulo || ev?.nome || '').replace(/\s*\|\s*/g, ' ').trim()
         if (titulo) q.set('capa', titulo)
         if (t.subtitulo) q.set('sub', semDestaque(t.subtitulo).replace(/\s*\|\s*/g, ' ').trim())
-        if (ev) { const w = quandoEscrito(t.quando, quandoDoEvento(ev.data)); q.set('quando', `${w.quando} · ${w.hora}`) }
+        if (opcoes?.semData) q.set('semData', '1')   // arte livre sem data: nem a do culto nem selo
+        else if (ev) { const w = quandoEscrito(t.quando, quandoDoEvento(ev.data)); q.set('quando', `${w.quando} · ${w.hora}`) }
         else if (t.quando) q.set('quando', t.quando)
         if (r.preletor) q.set('preletor', r.preletor)
     }
@@ -208,10 +222,11 @@ export function quandoDoEvento(data: Date): { quando: string; hora: string } {
 }
 
 /** O pedido de uma arte das redes (post, story, youtube). titulo = o da receita ou, se vazio, o nome do evento. */
-export function paramsDaRede(r: Receita, formato: RedeId, ev: { nome: string; data: Date }): URLSearchParams {
+export function paramsDaRede(r: Receita, formato: RedeId, ev: { nome: string; data: Date }, opcoes?: { semData?: boolean }): URLSearchParams {
     const t = textosPara(r, formato)
-    const { quando, hora } = quandoEscrito(t.quando, quandoDoEvento(ev.data))
-    const q = new URLSearchParams({ formato, paleta: r.paleta, titulo: t.titulo || ev.nome, quando, hora, tinta: String(r.tinta) })
+    const q = new URLSearchParams({ formato, paleta: r.paleta, titulo: t.titulo || ev.nome, tinta: String(r.tinta) })
+    if (opcoes?.semData) q.set('semData', '1')   // arte livre sem data: o desenho não mostra dia, data nem hora
+    else { const { quando, hora } = quandoEscrito(t.quando, quandoDoEvento(ev.data)); q.set('quando', quando); q.set('hora', hora) }
     const modelo = modeloDasRedes(r)
     if (modelo !== 'classico') { q.set('modelo', modelo); if (t.tema) q.set('tema', t.tema) }
     if (t.subtitulo) q.set('subtitulo', t.subtitulo)

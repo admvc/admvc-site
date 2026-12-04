@@ -3,6 +3,8 @@
 //   ?formato=redes&mes=AAAA-MM        → 1080×1350, calendário do mês (D S T Q Q S S); &disposicao=cartoes = o modelo antigo
 //   ?formato=semana&tamanho=post|story|telao&variante=claro|escuro&semana=AAAA-MM-DD → cartões por dia com fotos
 //      (lib/agenda-semana.ts; mudanças à mão: t=, r=, l_<dia>=, p_<dia>=, f_<dia>=, x_<dia>=1)
+//   ?formato=mes&tamanho=post|story|telao&variante=claro|escuro&mes=AAAA-MM → programação do mês com fotos (lib/agenda-mes.ts):
+//      cultos fixos uma vez + destaques; as mesmas mudanças à mão da semana e d_<dia>=1, xf_<chave>=1, xg=1
 //   &tema=classico|noite|areia|aurora|floresta|nude (lib/agenda-temas.ts) · &c=<id da congregação> · &download=1 para descarregar
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -16,6 +18,8 @@ import { limitesDoMes, segundaDaSemana } from '@/lib/agenda'
 import { lerTema, semanasDomingo } from '@/lib/agenda-temas'
 import { cartoesDaSemana, editarCartoes, lerEdicao } from '@/lib/agenda-semana'
 import { desenharSemana, TAMANHOS_SEMANA, type TamanhoSemana } from '@/lib/agenda-semana-imagem'
+import { editarMes, lerEdicaoMes, programacaoDoMes } from '@/lib/agenda-mes'
+import { desenharMes } from '@/lib/agenda-mes-imagem'
 
 export const runtime = 'nodejs'
 
@@ -36,7 +40,7 @@ export async function GET(request: Request) {
 
     const url = new URL(request.url)
     const pedido = url.searchParams.get('formato')
-    const formato = pedido === 'redes' ? 'redes' : pedido === 'semana' ? 'semana' : 'telao'
+    const formato = pedido === 'redes' ? 'redes' : pedido === 'semana' ? 'semana' : pedido === 'mes' ? 'mes' : 'telao'
     const cong = Number(url.searchParams.get('c')) || null
     const casa = cong ? (await getTenantClient(sessao.tenantId).congregacao.findUnique({ where: { id: cong }, select: { nome: true } }))?.nome ?? null : null
     const marca = await logo()
@@ -45,7 +49,21 @@ export async function GET(request: Request) {
     const nomeFicheiro = (s: string) => `agenda-${s}.png`
 
     let img: ImageResponse
-    if (formato === 'semana') {
+    if (formato === 'mes') {
+        const pedido = url.searchParams.get('mes')
+        const mes = pedido && /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido) ? pedido : hoje.slice(0, 7)
+        const tamanho = (Object.keys(TAMANHOS_SEMANA).includes(url.searchParams.get('tamanho') ?? '') ? url.searchParams.get('tamanho') : 'post') as TamanhoSemana
+        const variante = url.searchParams.get('variante') === 'escuro' ? 'escuro' : 'claro'
+        const base = lerEdicao(url.searchParams)
+        const edicao = lerEdicaoMes(url.searchParams, base)
+        const m = editarMes(await programacaoDoMes(sessao.tenantId, mes, cong, edicao.destacar), edicao)
+        // Os destaques editam-se como os dias da semana (esconder, linha, preletor, foto), sem o limite de 6
+        const destaques = editarCartoes(m.destaques, edicao, 31)
+        const nome = new Date(`${mes}-01T12:00:00Z`).toLocaleDateString('pt-PT', { month: 'long', timeZone: 'UTC' })
+        const titulo = url.searchParams.get('t')?.trim() ? edicao.titulo : `${nome} ${mes.slice(0, 4)}`
+        img = await desenharMes({ m: { ...m, destaques }, tamanho, variante, titulo, rodape: edicao.rodape || (casa ? `Casa: ${casa}` : '') })
+        if (url.searchParams.get('download')) img.headers.set('Content-Disposition', `attachment; filename="${nomeFicheiro(`mes-${mes}-${tamanho}-${variante}`)}"`)
+    } else if (formato === 'semana') {
         const pedida = url.searchParams.get('semana')
         const segunda = segundaDaSemana(pedida && /^\d{4}-\d{2}-\d{2}$/.test(pedida) ? pedida : hoje)
         const tamanho = (Object.keys(TAMANHOS_SEMANA).includes(url.searchParams.get('tamanho') ?? '') ? url.searchParams.get('tamanho') : 'post') as TamanhoSemana
@@ -161,7 +179,9 @@ export async function GET(request: Request) {
                                 {s.map((dia, j) => {
                                     const linhas = dia ? doDia.get(dia) ?? [] : []
                                     return (
-                                        <div key={j} style={{ width: celula, height: altura, borderRadius: 18, background: !dia ? 'transparent' : linhas.length ? t.celula : t.celulaVazia, display: 'flex', flexDirection: 'column', padding: 10, overflow: 'hidden', border: `2px solid ${dia && linhas.length && t.numero ? t.numero : 'transparent'}` }}>
+                                        <div key={j} style={{ width: celula, height: altura, borderRadius: 18, background: !dia ? 'transparent' : linhas.length ? t.celula : t.celulaVazia, display: 'flex', flexDirection: 'column', padding: 10, overflow: 'hidden',
+                                            // borda só quando tem cor: uma borda transparente com cantos redondos em cada célula punha o desenho em 15 s (03/12)
+                                            ...(dia && linhas.length && t.numero ? { border: `2px solid ${t.numero}` } : { padding: 12 }) }}>
                                             {dia && <div style={{ display: 'flex', flexShrink: 0, fontSize: 34, fontWeight: 700, lineHeight: 1, color: linhas.length ? corNumero(dia) : t.celulaSuave }}>{String(Number(dia.slice(8)))}</div>}
                                             {linhas.slice(0, max).map((l, k) => (
                                                 <div key={k} style={{ display: 'flex', flexDirection: 'column', marginTop: 6 }}>

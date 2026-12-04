@@ -11,7 +11,7 @@ import { getSessionData } from '@/lib/auth-utils'
 import { rateLimit, ipDoPedido } from '@/lib/rate-limit'
 import { audit } from '@/lib/audit'
 import { mesmoTelefone, telefoneValido, registarVisita } from '@/lib/visitante-registo'
-import { lerCampos, novoCodigo, membroPeloTelefone, inscricoesAbertas, conviteDivulgado, dataDoEvento } from '@/lib/inscricoes'
+import { lerCampos, lerRespostasCampos, novoCodigo, membroPeloTelefone, inscricoesAbertas, conviteDivulgado, dataDoEvento } from '@/lib/inscricoes'
 import { podeGerirEvento, igrejaPublica, gestoresDoEvento } from '@/lib/inscricoes-acesso'
 import { sendPushToMembros } from '@/lib/web-push'
 import { enviarEmailInscricaoConfirmada } from '@/lib/mail'
@@ -50,12 +50,9 @@ export async function inscreverAction(slug: string, formData: FormData): Promise
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'Email inválido.' }
         if (formData.get('consentimento') !== 'on') return { ok: false, error: 'Para te inscreveres, aceita a caixa de autorização.' }
 
-        const respostas: Record<string, boolean> = {}
-        for (const c of lerCampos(evento.campos)) {
-            const marcado = formData.get(`campo_${c.id}`) === 'on'
-            if (c.obrigatorio && !marcado) return { ok: false, error: `Falta confirmar: ${c.rotulo}` }
-            respostas[c.id] = marcado
-        }
+        const lidas = lerRespostasCampos(lerCampos(evento.campos), k => formData.get(k))
+        if ('error' in lidas) return { ok: false, error: lidas.error }
+        const respostas = lidas.respostas
 
         // Já inscrita com este telefone? (resposta neutra: não diz quem é)
         const existentes = await prisma.inscricao.findMany({
@@ -140,7 +137,7 @@ export async function alterarInscricaoAction(inscricaoId: number, acao: AcaoInsc
         if (!sessao) return { ok: false, error: 'Sessão expirada.' }
         const i = await prisma.inscricao.findUnique({
             where: { id: inscricaoId },
-            include: { evento: { select: { id: true, slug: true, titulo: true, tenant_id: true, grupo_id: true, departamento_id: true, inicio: true, local: true, preco_eur: true, pagamento: true, cor_principal: true } } },
+            include: { evento: { select: { id: true, slug: true, titulo: true, tenant_id: true, grupo_id: true, departamento_id: true, inicio: true, local: true, preco_eur: true, pagamento: true, cor_principal: true, data_a_definir: true } } },
         })
         if (!i || !(await podeGerirEvento(sessao, i.evento))) return { ok: false, error: 'Sem permissão.' }
 
@@ -161,7 +158,7 @@ export async function alterarInscricaoAction(inscricaoId: number, acao: AcaoInsc
             const { dia, hora } = dataDoEvento(i.evento.inicio)
             const origem = urlDoPortal()
             enviarEmailInscricaoConfirmada({
-                email: i.email, nome: i.nome, titulo: i.evento.titulo, quando: `${dia.charAt(0).toUpperCase()}${dia.slice(1)}, às ${hora}`,
+                email: i.email, nome: i.nome, titulo: i.evento.titulo, quando: i.evento.data_a_definir ? 'Data a definir' : `${dia.charAt(0).toUpperCase()}${dia.slice(1)}, às ${hora}`,
                 local: i.evento.local, codigo: i.codigo, preco: i.evento.preco_eur, pagamento: i.evento.pagamento, pago: i.pago,
                 cor: i.evento.cor_principal, link: `${origem}/i/${i.evento.slug}`,
             }).catch(err => console.error('[INSCRICAO] Email de confirmação:', err))
@@ -274,7 +271,7 @@ export async function guardarEventoAction(id: number | null, formData: FormData)
             precisa_confirmacao: d.precisa_confirmacao, aberto_visitantes: d.aberto_visitantes,
             campos: d.campos as unknown as object[], cor_principal: d.cor_principal, cor_fundo: d.cor_fundo,
             estado: d.estado, imagem_url,
-            convite_visivel: d.convite_visivel, divulgar_em: d.divulgar_em, mostrar_preco: d.mostrar_preco,
+            convite_visivel: d.convite_visivel, divulgar_em: d.divulgar_em, mostrar_preco: d.mostrar_preco, data_a_definir: d.data_a_definir,
             grupo_id: d.organizador.tipo === 'grupo' ? d.organizador.id : null,
             departamento_id: d.organizador.tipo === 'departamento' ? d.organizador.id : null,
         }

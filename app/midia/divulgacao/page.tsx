@@ -13,6 +13,8 @@ import { redesDoEstilo } from '@/lib/divulgacao'
 import { padraoDoCulto } from '@/lib/divulgacao-padroes'
 import DivulgacaoKit from '@/components/app/DivulgacaoKit'
 import SeletorCulto from '@/components/app/SeletorCulto'
+import CopiarArtes from '@/components/midia/CopiarArtes'
+import AbasDivulgacao from '@/components/midia/AbasDivulgacao'
 import { quemPostou } from '@/lib/rotina-alertas'
 
 export const dynamic = 'force-dynamic'
@@ -59,6 +61,14 @@ export default async function DivulgacaoCulto({ searchParams }: { searchParams: 
         estadoRedes = !k ? 'Artes por fazer' : !k.publicado_em ? 'Artes por publicar' : p ? `Postado por ${p.nome}` : 'Por postar nas redes'
     }
 
+    // "Copiar de…": os cultos com artes guardadas, dos últimos 90 dias aos próximos 60 (sem o escolhido)
+    const origens = escolhido ? (await db.kitDivulgacao.findMany({
+        where: { evento_id: { not: escolhido.id }, evento: { data: { gte: new Date(desde.getTime() - 90 * 86400000), lt: ate } } },
+        select: { evento: { select: { id: true, nome: true, data: true } } },
+        take: 80,
+    })).map((k) => k.evento).sort((a, b) => b.data.getTime() - a.data.getTime()).map((e) => ({ id: e.id, nome: e.nome, data: e.data.toISOString() })) : []
+    let temKit = false
+
     let conteudo: React.ReactNode = <p className="a-suave">Não há cultos marcados nos próximos dois meses. Marque-os na Agenda da igreja e volte aqui.</p>
     if (escolhido) {
         const [kit, sermao, contas, casa, igreja] = await Promise.all([
@@ -75,6 +85,7 @@ export default async function DivulgacaoCulto({ searchParams }: { searchParams: 
         const padrao = igreja?.divulgacao_padrao && typeof igreja.divulgacao_padrao === 'object' ? igreja.divulgacao_padrao as Record<string, unknown> : null
         const ibans = contas.filter((c): c is { nome: string; iban: string } => !!c.iban)
 
+        temKit = !!kit
         let inicial = receitaVazia()
         let padraoAuto: string | null = null
         if (kit) inicial = normalizarReceita(kit.receita)
@@ -106,8 +117,9 @@ export default async function DivulgacaoCulto({ searchParams }: { searchParams: 
     return (
         <div className="app-novo min-h-screen">
             <main className="mx-auto max-w-6xl space-y-6 px-4 pt-20 pb-6 md:pt-8 md:pb-10">
-                <header>
-                    <h1 className="text-[24px] font-bold">Divulgação do culto</h1>
+                <header className="space-y-3">
+                    <h1 className="text-[24px] font-bold">Divulgação</h1>
+                    <AbasDivulgacao atual="culto" />
                     <p className="text-[16px] a-suave">Escolha o culto, ajuste as artes e veja o resultado no cartão "Como vai ficar". Fica tudo guardado aqui.</p>
                     <Link href="/midia/rotina" className="a-foco inline-flex min-h-[44px] items-center text-[16px] font-semibold underline">Rotina do culto (alertas e Holyrics) →</Link>
                     {estadoRedes && <p className="text-[16px]"><strong>Estado:</strong> {estadoRedes}</p>}
@@ -126,6 +138,8 @@ export default async function DivulgacaoCulto({ searchParams }: { searchParams: 
                         <SeletorCulto opcoes={restantes.map((e) => ({ id: e.id, texto: `${diaCurto(e.data.toISOString())} · ${e.nome}` }))} atual={escolhido?.id ?? null} />
                     </nav>
                 )}
+
+                {escolhido && <CopiarArtes key={escolhido.id} eventoId={escolhido.id} temKit={temKit} origens={origens} />}
 
                 {conteudo}
 

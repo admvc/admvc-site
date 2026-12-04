@@ -1,6 +1,6 @@
 // Inscrições em eventos: texto da página, membro pelo telefone, código, WhatsApp e CSV.
 import { describe, it, expect } from 'vitest'
-import { lerDescricao, lerCampos, membroPeloTelefone, novoCodigo, inscricoesAbertas, conviteDivulgado, motivoConviteEscondido, linkWhatsApp, csvInscricoes, mensagemWhatsApp } from '@/lib/inscricoes'
+import { lerDescricao, lerCampos, membroPeloTelefone, novoCodigo, inscricoesAbertas, conviteDivulgado, motivoConviteEscondido, linkWhatsApp, csvInscricoes, mensagemWhatsApp, lerRespostasCampos, respostaDoCampo } from '@/lib/inscricoes'
 
 describe('lerDescricao', () => {
     it('títulos, listas e parágrafos (sem HTML)', () => {
@@ -95,5 +95,35 @@ describe('conviteDivulgado', () => {
         expect(motivoConviteEscondido({ convite_visivel: true, divulgar_em: null }, agora)).toBeNull()
         expect(motivoConviteEscondido({ convite_visivel: false, divulgar_em: null }, agora)).toMatch(/escondido/)
         expect(motivoConviteEscondido({ convite_visivel: true, divulgar_em: new Date('2026-11-20T09:00:00Z') }, agora)).toMatch(/a partir de 20 de novembro, às 09:00/)
+    })
+})
+
+describe('campos de texto curto', () => {
+    const campos = lerCampos([
+        { id: 'c1', rotulo: 'Aceito', tipo: 'aceite', obrigatorio: true },
+        { id: 'c2', rotulo: 'Nome do cônjuge', tipo: 'texto', obrigatorio: true },
+        { id: 'c3', rotulo: 'Notas', tipo: 'texto' },
+        { id: 'x', rotulo: 'Estranho', tipo: 'outro' },
+    ])
+    const ler = (o: Record<string, string>) => (k: string) => o[k] ?? null
+    it('lerCampos aceita texto e ignora tipos desconhecidos', () => expect(campos).toHaveLength(3))
+    it('limpa espaços e grava com o id', () => {
+        const r = lerRespostasCampos(campos, ler({ campo_c1: 'on', campo_c2: '  Teste   Dois ' }))
+        expect(r).toEqual({ ok: true, respostas: { c1: true, c2: 'Teste Dois', c3: '' } })
+    })
+    it('obrigatório vazio falha', () => {
+        const r = lerRespostasCampos(campos, ler({ campo_c1: 'on', campo_c2: '   ' }))
+        expect(r.ok).toBe(false)
+    })
+    it('mais de 120 caracteres falha', () => {
+        expect(lerRespostasCampos(campos, ler({ campo_c1: 'on', campo_c2: 'x'.repeat(121) })).ok).toBe(false)
+    })
+    it('respostaDoCampo e CSV com colunas extra', () => {
+        const resp = { c1: true, c2: 'Teste Dois' }
+        expect(respostaDoCampo(campos[1], resp)).toBe('Teste Dois')
+        expect(respostaDoCampo(campos[0], resp)).toBe('sim')
+        const csv = csvInscricoes([{ codigo: 'A', nome: 'N', telefone: '1', email: null, estado: 'PENDENTE', pago: false, membro: false, quer_contacto: false, criado_em: new Date(), respostas: resp }], campos)
+        expect(csv).toContain('Nome do cônjuge')
+        expect(csv).toContain('Teste Dois')
     })
 })

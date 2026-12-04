@@ -20,6 +20,7 @@ export interface DadosEvento {
     convite_visivel: boolean
     divulgar_em: Date | null
     mostrar_preco: boolean
+    data_a_definir: boolean
     organizador: { tipo: 'grupo' | 'departamento'; id: number }
 }
 
@@ -49,17 +50,22 @@ const texto = (f: FormData, k: string, max: number) => {
     return v ? v.slice(0, max) : null
 }
 
-/** Campos próprios: uma linha por caixa; "*" no fim = obrigatória. */
+/**
+ * Campos próprios, uma linha por campo. Linha normal = caixa "aceito"; "Texto: rótulo" = texto curto;
+ * "*" no fim = obrigatório.
+ */
 export function lerLinhasCampos(linhas: string): CampoEvento[] {
     return linhas.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 6).map((l, i) => {
         const obrigatorio = l.endsWith('*')
-        const rotulo = (obrigatorio ? l.slice(0, -1) : l).trim().slice(0, 160)
-        return { id: `c${i + 1}`, rotulo, tipo: 'aceite' as const, obrigatorio }
+        let rotulo = (obrigatorio ? l.slice(0, -1) : l).trim()
+        const t = /^texto\s*:\s*(.*)$/i.exec(rotulo)
+        if (t) rotulo = t[1]
+        return { id: `c${i + 1}`, rotulo: rotulo.trim().slice(0, 160), tipo: (t ? 'texto' : 'aceite') as CampoEvento['tipo'], obrigatorio }
     }).filter(c => c.rotulo)
 }
 
 export function camposParaLinhas(campos: CampoEvento[]): string {
-    return campos.map(c => `${c.rotulo}${c.obrigatorio ? ' *' : ''}`).join('\n')
+    return campos.map(c => `${c.tipo === 'texto' ? 'Texto: ' : ''}${c.rotulo}${c.obrigatorio ? ' *' : ''}`).join('\n')
 }
 
 export function lerFormularioEvento(f: FormData): { ok: true; dados: DadosEvento } | { ok: false; error: string } {
@@ -116,6 +122,7 @@ export function lerFormularioEvento(f: FormData): { ok: true; dados: DadosEvento
             convite_visivel: f.get('convite_visivel') === 'on',
             divulgar_em,
             mostrar_preco: f.get('mostrar_preco') === 'on',
+            data_a_definir: f.get('data_a_definir') === 'on',
             organizador: { tipo: org[1] as 'grupo' | 'departamento', id: Number(org[2]) },
         },
     }

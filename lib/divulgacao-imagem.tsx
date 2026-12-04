@@ -325,7 +325,8 @@ function Arte({ estilo, p, c, foto, marca, retrato, fotoLado, livreTam }: { esti
             + (c.linhaPequena ? (estilo === 'manchas' ? t * 0.61 : 80) : 0) + (c.subtitulo ? 90 : 0) + (c.destaque ? 100 : 0) + (c.destaque2 ? 80 : 0) + (c.preletor ? 92 : 0) + livreAlt
         while (tam > 80 && altura(tam) > orcamento) tam = Math.max(80, Math.round(tam * 0.94))
     }
-    const somb: CSSProperties = claro ? {} : { textShadow: '0 6px 30px rgba(0,0,0,0.45)' } // satori rebenta com textShadow: undefined
+    // sombra (cara de desenhar) só quando há imagem por trás do texto; sobre as cores lisas não se nota
+    const somb: CSSProperties = claro || !(foto || retrato) ? {} : { textShadow: '0 6px 30px rgba(0,0,0,0.45)' } // satori rebenta com textShadow: undefined
     // IBAN e afins numa só linha: a letra encolhe para caber
     const tamDestaque = c.destaque ? Math.min(estilo === 'manchas' ? 76 : 58, Math.floor(largura / (c.destaque.length * (estilo === 'manchas' ? 0.5 : 0.68)))) : 0
     const corPequena = estilo === 'manchas' ? cor : estilo === 'capsula' ? rgba(p.texto, 0.85) : acento
@@ -336,7 +337,7 @@ function Arte({ estilo, p, c, foto, marca, retrato, fotoLado, livreTam }: { esti
     const texto: ReactNode = (c.titulo || c.linhaPequena) && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: aEsquerda ? 'flex-start' : 'center', maxWidth: largura }}>
             {c.linhaPequena && (
-                <div style={{ display: 'flex', color: corPequena, ...somb, ...tipo.pequena, ...(estilo === 'manchas' ? { fontSize: Math.round(tam * 0.45), marginBottom: Math.round(tam * 0.16) } : {}) }}>{c.linhaPequena}</div>
+                <div style={{ display: 'flex', color: corPequena, ...somb, ...tipo.pequena, ...(estilo === 'manchas' ? { fontSize: Math.min(Math.round(tam * 0.45), Math.floor(largura / (c.linhaPequena.length * 0.52))), marginBottom: Math.round(tam * 0.16), whiteSpace: 'nowrap' } : {}) }}>{c.linhaPequena}</div>
             )}
             {c.titulo && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: aEsquerda ? 'flex-start' : 'center', textAlign: aEsquerda ? 'left' : 'center', color: cor, fontSize: tam, ...somb, ...tipo.titulo }}>{c.titulo}</div>
@@ -479,7 +480,7 @@ export async function desenharArte(q: URLSearchParams, escala = 1): Promise<Imag
     const c = conteudoDaPeca(peca, {
         alvo: corta('alvo', 20), alvoTexto: corta('alvoTexto', 40),
         tema: corta('tema'), ref: corta('ref'), preletor: corta('preletor', 60),
-        capa: corta('capa', 60), quando: corta('quando', 60), sub: corta('sub', 40), livre: corta('livre', 120),
+        capa: corta('capa', 60), quando: q.get('semData') === '1' ? undefined : corta('quando', 60), sub: corta('sub', 40), livre: corta('livre', 120),
         cantina: { titulo: corta('ct', 40), subtitulo: corta('cs', 60), textos: q.getAll('cx').slice(0, 4).map((t) => t.trim().slice(0, 90)) },
         iban: corta('iban', 40), qr: corta('qr', 300), mbway: corta('mbway', 20),
         qrOferta: qrDaOferta(peca, q),

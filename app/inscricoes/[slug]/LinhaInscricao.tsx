@@ -9,7 +9,7 @@ import { Check, Euro, MessageCircle, X, Undo2, Loader2 } from 'lucide-react'
 interface Props {
     inscricao: {
         id: number; nome: string; telefone: string; email: string | null; codigo: string; estado: string
-        pago: boolean; quer_contacto: boolean; criado_em: string; membro: string | null; faltam: string[]
+        pago: boolean; quer_contacto: boolean; criado_em: string; membro: string | null; faltam: string[]; textos: { rotulo: string; valor: string }[]
     }
     cobra: boolean
     cor: string
@@ -52,6 +52,8 @@ export default function LinhaInscricao({ inscricao: i, cobra, cor, whatsapp }: P
                     <p className="text-[13px] a-suave">{new Date(i.criado_em).toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' })}</p>
                 </div>
             </div>
+
+            {i.textos.map(t => <p key={t.rotulo} className="text-[15px]"><span className="a-suave">{t.rotulo}:</span> <strong>{t.valor}</strong></p>)}
 
             <div className="flex flex-wrap gap-1.5 text-[13px] font-semibold">
                 <span className={`rounded-full px-2 py-0.5 ${i.estado === 'CONFIRMADA' ? 'bg-emerald-100 text-emerald-800' : i.estado === 'PENDENTE' ? 'bg-amber-100 text-amber-900' : 'bg-gray-200 text-gray-700'}`}>

@@ -3,6 +3,7 @@
 // Agenda para divulgar, pensada para o telemóvel: 1. o modelo (galeria com a imagem verdadeira de cada um),
 // 2. o tamanho, 3. a pré-visualização; setas para mudar de semana/mês e uma barra fixa com Descarregar e Partilhar.
 // Os "Cartões com fotos" são editáveis: o que se muda fica SÓ neste aparelho (localStorage), com "Repor".
+// Semana ou Mês: no mês com fotos, os cultos fixos aparecem uma vez e os especiais em destaque (lib/agenda-mes.ts).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, Download, EyeOff, ImagePlus, RotateCcw, Share2, Eye } from 'lucide-react'
@@ -11,11 +12,14 @@ import { enviarImagem } from '@/components/app/enviar-imagem'
 import CampoPreletor from '@/components/midia/CampoPreletor'
 
 type Tema = { id: string; nome: string; amostra: [string, string] }
-type Cartao = { dia: string; nomeDia: string; linhas: string[]; preletor: string | null; foto: { url: string } | null }
+type Cartao = { dia: string; nomeDia: string; sobre?: string; linhas: string[]; preletor: string | null; foto: { url: string } | null }
+type LinhaFixa = { chave: string; nomeDia: string; linha: string; datas: string[] }
+type DadosMes = { fixos: LinhaFixa[]; destaques: Cartao[]; grupos: string | null }
+type Periodo = 'semana' | 'mes'
 type FotoDia = { modo: 'sem' } | { modo: 'outra'; url: string; w: number; h: number; recorte: boolean }
 type EdicaoDia = { esconder?: boolean; linha?: string; preletor?: string; foto?: FotoDia }
-type Edicao = { titulo: string; rodape: string; dias: Record<string, EdicaoDia> }
-const EDICAO_VAZIA: Edicao = { titulo: '', rodape: '', dias: {} }
+type Edicao = { titulo: string; rodape: string; dias: Record<string, EdicaoDia>; destacar: string[]; esconderFixos: string[]; esconderGrupos: boolean }
+const EDICAO_VAZIA: Edicao = { titulo: '', rodape: '', dias: {}, destacar: [], esconderFixos: [], esconderGrupos: false }
 
 const somarDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 const mesVizinho = (mes: string, d: number) => { const [a, m] = mes.split('-').map(Number); const x = new Date(Date.UTC(a, m - 1 + d, 1)); return `${x.getUTCFullYear()}-${String(x.getUTCMonth() + 1).padStart(2, '0')}` }
@@ -70,8 +74,8 @@ const estiloCampo = { background: 'var(--a-card)', borderColor: 'var(--a-borda)'
 const chip = 'flex min-h-[48px] shrink-0 cursor-pointer items-center gap-2 rounded-[14px] border px-3 text-[15px] has-[:checked]:ring-2 has-[:checked]:ring-[var(--a-acento,#f5a524)]'
 
 // Modelos: os "Cartões com fotos" (claro/escuro, editáveis) e os modelos de cores (Clássico, Noite…).
-// Cada modelo diz que tamanhos tem: os de fotos fazem Telão, Post e Story da semana; os de cores fazem o Telão da semana
-// e o Post do mês (calendário ou cartões).
+// Cada modelo diz que tamanhos tem: os de fotos fazem Telão, Post e Story (da semana ou do mês); os de cores fazem o Telão
+// da semana e o Post do mês (calendário ou cartões).
 type Saida = 'telao' | 'post' | 'story' | 'mes'
 const SAIDAS: Record<Saida, { nome: string; razao: string }> = {
     telao: { nome: 'Telão (16:9)', razao: '1920 / 1080' },
@@ -80,7 +84,7 @@ const SAIDAS: Record<Saida, { nome: string; razao: string }> = {
     mes: { nome: 'Mês inteiro (post)', razao: '1080 / 1350' },
 }
 const ehFotos = (m: string) => m === 'fotos-claro' || m === 'fotos-escuro'
-const saidasDe = (m: string): Saida[] => (ehFotos(m) ? ['telao', 'post', 'story'] : ['telao', 'mes'])
+const saidasDe = (m: string, p: Periodo): Saida[] => (ehFotos(m) ? ['telao', 'post', 'story'] : p === 'mes' ? ['mes'] : ['telao'])
 const CHAVE_ESCOLHA = 'agenda-divulgar:escolha'
 
 export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoes, temas, moradas }: {
@@ -93,12 +97,15 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
     const [modelo, setModelo] = useState('fotos-claro')
     const [saida, setSaida] = useState<Saida>('post')
     const [disposicao, setDisposicao] = useState('')
+    const [periodo, setPeriodo] = useState<Periodo>('semana')
     const [cartoes, setCartoes] = useState<Cartao[] | null>(null)
+    const [dadosMes, setDadosMes] = useState<DadosMes | null>(null)
     const [edicao, setEdicao] = useState<Edicao>(EDICAO_VAZIA)
     const [editar, setEditar] = useState(false)
     const [aviso, setAviso] = useState('')
     const [aPartilhar, setAPartilhar] = useState(false)
-    const carregada = useRef<string | null>(null)   // semana cuja edição já foi lida do aparelho
+    const carregada = useRef<string | null>(null)   // semana/mês cuja edição já foi lida do aparelho
+    const chaveEdicao = periodo === 'mes' ? `agenda-mes:${mes}` : `agenda-semana:${semana}`
 
     const modelos = useMemo(() => [
         { id: 'fotos-claro', nome: 'Cartões com fotos', sub: 'Claro (creme)' },
@@ -110,18 +117,23 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
     useEffect(() => {
         try {
             const e = JSON.parse(localStorage.getItem(CHAVE_ESCOLHA) ?? 'null')
-            if (e && modelos.some((m) => m.id === e.modelo) && saidasDe(e.modelo).includes(e.saida)) { setModelo(e.modelo); setSaida(e.saida) }
+            const p: Periodo = e?.periodo === 'mes' ? 'mes' : 'semana'
+            if (e && modelos.some((m) => m.id === e.modelo) && saidasDe(e.modelo, p).includes(e.saida)) { setModelo(e.modelo); setSaida(e.saida); setPeriodo(p) }
         } catch { /* sem armazenamento */ }
     }, [modelos])
-    function guardarEscolha(m: string, s: Saida) {
-        try { localStorage.setItem(CHAVE_ESCOLHA, JSON.stringify({ modelo: m, saida: s })) } catch { /* só nesta visita */ }
+    function guardarEscolha(m: string, s: Saida, p: Periodo) {
+        try { localStorage.setItem(CHAVE_ESCOLHA, JSON.stringify({ modelo: m, saida: s, periodo: p })) } catch { /* só nesta visita */ }
     }
     function escolherModelo(m: string) {
-        const s = saidasDe(m).includes(saida) ? saida : saidasDe(m)[0]
-        setModelo(m); setSaida(s); setAviso(''); guardarEscolha(m, s)
+        const s = saidasDe(m, periodo).includes(saida) ? saida : saidasDe(m, periodo)[0]
+        setModelo(m); setSaida(s); setAviso(''); guardarEscolha(m, s, periodo)
     }
     function escolherSaida(s: Saida) {
-        setSaida(s); setAviso(''); guardarEscolha(modelo, s)
+        setSaida(s); setAviso(''); guardarEscolha(modelo, s, periodo)
+    }
+    function escolherPeriodo(p: Periodo) {
+        const s = saidasDe(modelo, p).includes(saida) ? saida : saidasDe(modelo, p)[0]
+        setPeriodo(p); setSaida(s); setAviso(''); guardarEscolha(modelo, s, p)
     }
 
     // Os eventos e as fotos da semana (vêm da Agenda e dos kits de Divulgação)
@@ -135,19 +147,32 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
         return () => { vivo = false }
     }, [semana, casa])
 
-    // As mudanças à mão, deste aparelho, por semana
+    // A programação do mês (cultos fixos, destaques e grupos), com os dias postos em destaque à mão
+    const destacarQ = edicao.destacar.slice().sort().join(',')
+    useEffect(() => {
+        if (periodo !== 'mes') return
+        let vivo = true
+        setDadosMes(null)
+        fetch(`/api/agenda/mes?mes=${mes}${casa ? `&c=${casa}` : ''}${destacarQ ? `&d=${destacarQ}` : ''}`)
+            .then((r) => r.json())
+            .then((j) => { if (vivo) setDadosMes({ fixos: Array.isArray(j.fixos) ? j.fixos : [], destaques: Array.isArray(j.destaques) ? j.destaques : [], grupos: j.grupos ?? null }) })
+            .catch(() => { if (vivo) setDadosMes({ fixos: [], destaques: [], grupos: null }) })
+        return () => { vivo = false }
+    }, [periodo, mes, casa, destacarQ])
+
+    // As mudanças à mão, deste aparelho, por semana ou por mês
     useEffect(() => {
         let lida = EDICAO_VAZIA
-        try { const t = localStorage.getItem(`agenda-semana:${semana}`); if (t) lida = { ...EDICAO_VAZIA, ...JSON.parse(t) } } catch { /* sem armazenamento */ }
-        setEdicao(lida); carregada.current = semana
-    }, [semana])
+        try { const t = localStorage.getItem(chaveEdicao); if (t) lida = { ...EDICAO_VAZIA, ...JSON.parse(t) } } catch { /* sem armazenamento */ }
+        setEdicao(lida); carregada.current = chaveEdicao
+    }, [chaveEdicao])
     useEffect(() => {
-        if (carregada.current !== semana) return
+        if (carregada.current !== chaveEdicao) return
         try {
-            if (JSON.stringify(edicao) === JSON.stringify(EDICAO_VAZIA)) localStorage.removeItem(`agenda-semana:${semana}`)
-            else localStorage.setItem(`agenda-semana:${semana}`, JSON.stringify(edicao))
+            if (JSON.stringify(edicao) === JSON.stringify(EDICAO_VAZIA)) localStorage.removeItem(chaveEdicao)
+            else localStorage.setItem(chaveEdicao, JSON.stringify(edicao))
         } catch { /* só nesta visita */ }
-    }, [edicao, semana])
+    }, [edicao, chaveEdicao])
 
     const moradaDaCasa = moradas[casa ? String(casa) : ''] ?? moradas[''] ?? ''
     const alterado = JSON.stringify(edicao) !== JSON.stringify(EDICAO_VAZIA)
@@ -158,7 +183,8 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
         const q = new URLSearchParams()
         if (casa) q.set('c', String(casa))
         if (ehFotos(modelo)) {
-            q.set('formato', 'semana'); q.set('semana', semana); q.set('tamanho', saida === 'mes' ? 'post' : saida); q.set('variante', modelo === 'fotos-escuro' ? 'escuro' : 'claro')
+            if (periodo === 'mes') { q.set('formato', 'mes'); q.set('mes', mes) } else { q.set('formato', 'semana'); q.set('semana', semana) }
+            q.set('tamanho', saida === 'mes' ? 'post' : saida); q.set('variante', modelo === 'fotos-escuro' ? 'escuro' : 'claro')
             if (edicao.titulo.trim()) q.set('t', edicao.titulo.trim().slice(0, 40))
             const r = (edicao.rodape.trim() || moradaDaCasa).slice(0, 90)
             if (r) q.set('r', r)
@@ -169,6 +195,11 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
                 if (d.foto?.modo === 'sem') q.set(`f_${dia}`, '-')
                 if (d.foto?.modo === 'outra') { q.set(`f_${dia}`, d.foto.url); q.set(`fd_${dia}`, `${d.foto.w}x${d.foto.h}`); if (d.foto.recorte) q.set(`fr_${dia}`, '1') }
             }
+            if (periodo === 'mes') {
+                for (const d of edicao.destacar) q.set(`d_${d}`, '1')
+                for (const f of edicao.esconderFixos) q.set(`xf_${f}`, '1')
+                if (edicao.esconderGrupos) q.set('xg', '1')
+            }
         } else if (saida === 'mes') {
             q.set('formato', 'redes'); q.set('mes', mes); q.set('tema', modelo)
             if (disposicao) q.set('disposicao', disposicao)
@@ -176,25 +207,25 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
             q.set('formato', 'telao'); q.set('semana', semana); q.set('tema', modelo)
         }
         return `/api/agenda/imagem?${q}`
-    }, [modelo, saida, casa, semana, mes, disposicao, edicao, moradaDaCasa])
+    }, [modelo, saida, casa, semana, mes, disposicao, edicao, moradaDaCasa, periodo])
 
     const urlAssente = useAssente(urlImagem)
     // As miniaturas da galeria: cada modelo no tamanho escolhido (ou no primeiro que tem), sem as mudanças à mão
     // (para não as redesenhar a cada letra)
-    const saidaDe = (m: string): Saida => (saidasDe(m).includes(saida) ? saida : saidasDe(m)[0])
+    const saidaDe = (m: string): Saida => (saidasDe(m, periodo).includes(saida) ? saida : saidasDe(m, periodo)[0])
     const miniaturas = useMemo(() => {
         const q = casa ? `&c=${casa}` : ''
         return Object.fromEntries(modelos.map((m) => {
             const s = saidaDe(m.id)
             const base = ehFotos(m.id)
-                ? `/api/agenda/imagem?formato=semana&semana=${semana}&tamanho=${s}&variante=${m.id === 'fotos-escuro' ? 'escuro' : 'claro'}`
+                ? `/api/agenda/imagem?${periodo === 'mes' ? `formato=mes&mes=${mes}` : `formato=semana&semana=${semana}`}&tamanho=${s}&variante=${m.id === 'fotos-escuro' ? 'escuro' : 'claro'}`
                 : s === 'mes' ? `/api/agenda/imagem?formato=redes&mes=${mes}&tema=${m.id}${disposicao ? `&disposicao=${disposicao}` : ''}` : `/api/agenda/imagem?formato=telao&semana=${semana}&tema=${m.id}`
             return [m.id, { src: `${base}${q}&previa=1` }]
         }))
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [modelos, semana, mes, casa, saida, disposicao])
+    }, [modelos, semana, mes, casa, saida, disposicao, periodo])
     const nomeModelo = modelos.find((m) => m.id === modelo)
-    const ficheiro = `agenda-${saida === 'mes' ? mes : semana}-${modelo}-${saida}.png`
+    const ficheiro = `agenda-${periodo === 'mes' ? mes : semana}-${modelo}-${saida}.png`
 
     async function partilhar() {
         setAviso(''); setAPartilhar(true)
@@ -214,7 +245,17 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
                     </select></label>
             )}
 
-            {saida === 'mes'
+            <div role="radiogroup" aria-label="Semana ou mês" className="grid grid-cols-2 gap-2">
+                {(['semana', 'mes'] as Periodo[]).map((p) => (
+                    <button key={p} type="button" role="radio" aria-checked={periodo === p} onClick={() => escolherPeriodo(p)}
+                        className="a-foco min-h-[52px] rounded-[14px] border text-[17px] font-bold"
+                        style={periodo === p ? { background: 'var(--a-texto)', color: 'var(--a-card)', borderColor: 'var(--a-texto)' } : estiloCampo}>
+                        {p === 'semana' ? 'Semana' : 'Mês'}
+                    </button>
+                ))}
+            </div>
+
+            {periodo === 'mes'
                 ? <Navegador texto={nomeMes(mes)} onAnterior={() => setMes(mesVizinho(mes, -1))} onSeguinte={() => setMes(mesVizinho(mes, 1))} rotuloAnterior="Mês anterior" rotuloSeguinte="Mês seguinte" />
                 : <Navegador texto={`Semana de ${curto(semana)}${semana === segundaHoje ? ' (esta)' : ''}`} onAnterior={() => setSemana(somarDias(semana, -7))} onSeguinte={() => setSemana(somarDias(semana, 7))} rotuloAnterior="Semana anterior" rotuloSeguinte="Semana seguinte" />}
 
@@ -243,7 +284,7 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
             <fieldset className="min-w-0 space-y-2">
                 <legend className="text-[19px] font-bold">2. Tamanho</legend>
                 <div className="flex flex-wrap gap-2">
-                    {saidasDe(modelo).map((s) => (
+                    {saidasDe(modelo, periodo).map((s) => (
                         <label key={s} className={chip} style={estiloCampo}><input type="radio" name="saida" checked={saida === s} onChange={() => escolherSaida(s)} className="sr-only" />{SAIDAS[s].nome}</label>
                     ))}
                 </div>
@@ -265,10 +306,10 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
 
             {/* Editar a semana (só nos cartões com fotos) */}
             {ehFotos(modelo) ? (
-                <section className="space-y-4" aria-label="Editar a semana">
+                <section className="space-y-4" aria-label={periodo === 'mes' ? 'Editar o mês' : 'Editar a semana'}>
                     <div className="flex items-center gap-2">
                         <button type="button" onClick={() => setEditar(!editar)} aria-expanded={editar} className="a-botao a-botao-secundario !min-h-[48px] flex-1">
-                            {editar ? 'Fechar a edição' : 'Editar textos, fotos e dias'}
+                            {editar ? 'Fechar a edição' : periodo === 'mes' ? 'Editar textos, fotos e destaques' : 'Editar textos, fotos e dias'}
                         </button>
                         {alterado && (
                             <button type="button" onClick={() => setEdicao(EDICAO_VAZIA)} className="a-botao a-botao-secundario !min-h-[48px]"><RotateCcw size={16} aria-hidden /> Repor o automático</button>
@@ -277,16 +318,20 @@ export default function AgendaDivulgarClient({ hoje, segundaHoje, c, congregacoe
                     {editar && (<>
                         <p className="text-[14px] a-suave">Os eventos vêm da Agenda da igreja; os pregadores e as fotos, dos kits de Divulgação de cada culto. O que mudar aqui fica só neste aparelho e vale para os dois modelos com fotos.</p>
                         <label className="block space-y-1"><span className="block text-[15px] font-semibold">Título</span>
-                            <input value={edicao.titulo} maxLength={40} onChange={(e) => setEdicao((x) => ({ ...x, titulo: e.target.value }))} placeholder="Programação da semana" className={campo} style={estiloCampo} /></label>
+                            <input value={edicao.titulo} maxLength={40} onChange={(e) => setEdicao((x) => ({ ...x, titulo: e.target.value }))} placeholder={periodo === 'mes' ? nomeMes(mes) : 'Programação da semana'} className={campo} style={estiloCampo} /></label>
                         <label className="block space-y-1"><span className="block text-[15px] font-semibold">Rodapé (morada, contacto…)</span>
                             <input value={edicao.rodape} maxLength={90} onChange={(e) => setEdicao((x) => ({ ...x, rodape: e.target.value }))} placeholder={moradaDaCasa || 'Morada da igreja'} className={campo} style={estiloCampo} /></label>
-                        {cartoes === null && <p className="a-card p-4 text-[16px] a-suave">A procurar os eventos…</p>}
-                        {cartoes?.length === 0 && <p className="a-card p-4 text-[16px]">Não há eventos nesta semana. Marque-os na Agenda da igreja e volte aqui.</p>}
-                        <ul className="space-y-3">
-                            {cartoes?.map((k) => (
-                                <DiaEditor key={k.dia} k={k} d={edicao.dias[k.dia] ?? {}} onMudar={(p) => mudarDia(k.dia, p)} />
-                            ))}
-                        </ul>
+                        {periodo === 'mes' ? (
+                            <EditorMes dados={dadosMes} edicao={edicao} setEdicao={setEdicao} mudarDia={mudarDia} />
+                        ) : (<>
+                            {cartoes === null && <p className="a-card p-4 text-[16px] a-suave">A procurar os eventos…</p>}
+                            {cartoes?.length === 0 && <p className="a-card p-4 text-[16px]">Não há eventos nesta semana. Marque-os na Agenda da igreja e volte aqui.</p>}
+                            <ul className="space-y-3">
+                                {cartoes?.map((k) => (
+                                    <DiaEditor key={k.dia} k={k} d={edicao.dias[k.dia] ?? {}} onMudar={(p) => mudarDia(k.dia, p)} />
+                                ))}
+                            </ul>
+                        </>)}
                     </>)}
                 </section>
             ) : (
@@ -351,7 +396,7 @@ function DiaEditor({ k, d, onMudar }: { k: Cartao; d: EdicaoDia; onMudar: (p: Pa
     return (
         <li className="a-card space-y-3 p-4" style={{ opacity: escondido ? 0.6 : 1 }}>
             <div className="flex items-center justify-between gap-2">
-                <p className="text-[18px] font-bold">{k.nomeDia} <span className="text-[15px] font-normal a-suave">{curto(k.dia)}</span></p>
+                <p className="text-[18px] font-bold">{k.nomeDia} <span className="text-[15px] font-normal a-suave">{k.sobre ?? curto(k.dia)}</span></p>
                 <button type="button" onClick={() => onMudar({ esconder: !escondido })} aria-pressed={!escondido}
                     className="a-botao a-botao-secundario !min-h-[44px]">
                     {escondido ? <><EyeOff size={16} aria-hidden /> Escondido</> : <><Eye size={16} aria-hidden /> Aparece</>}
@@ -384,5 +429,67 @@ function DiaEditor({ k, d, onMudar }: { k: Cartao; d: EdicaoDia; onMudar: (p: Pa
                 </fieldset>
             </>)}
         </li>
+    )
+}
+
+/** O mês: os cultos de todas as semanas (esconder; pôr um dia em destaque), os grupos e os destaques (como os dias da semana). */
+function EditorMes({ dados, edicao, setEdicao, mudarDia }: {
+    dados: DadosMes | null; edicao: Edicao; setEdicao: (f: (e: Edicao) => Edicao) => void; mudarDia: (dia: string, p: Partial<EdicaoDia>) => void
+}) {
+    if (!dados) return <p className="a-card p-4 text-[16px] a-suave">A procurar os eventos do mês…</p>
+    const alternar = (lista: string[], v: string) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v])
+    return (
+        <div className="space-y-5">
+            <section className="space-y-3" aria-labelledby="fixos-mes">
+                <h3 id="fixos-mes" className="text-[17px] font-bold">Todas as semanas</h3>
+                <p className="text-[14px] a-suave">Os cultos que se repetem aparecem uma vez. Toque numa data para pôr esse dia em destaque (ex.: um domingo especial).</p>
+                {dados.fixos.length === 0 && <p className="a-card p-4 text-[16px] a-suave">Não há cultos que se repitam neste mês.</p>}
+                <ul className="space-y-3">
+                    {dados.fixos.map((f) => {
+                        const escondido = edicao.esconderFixos.includes(f.chave)
+                        return (
+                            <li key={f.chave} className="a-card space-y-2 p-4" style={{ opacity: escondido ? 0.6 : 1 }}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="min-w-0 text-[16px]"><strong>{f.nomeDia}</strong> · {f.linha}</p>
+                                    <button type="button" onClick={() => setEdicao((e) => ({ ...e, esconderFixos: alternar(e.esconderFixos, f.chave) }))} aria-pressed={!escondido} className="a-botao a-botao-secundario !min-h-[44px] shrink-0">
+                                        {escondido ? <><EyeOff size={16} aria-hidden /> Escondido</> : <><Eye size={16} aria-hidden /> Aparece</>}
+                                    </button>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {f.datas.map((d) => {
+                                        const sim = edicao.destacar.includes(d)
+                                        return (
+                                            <button key={d} type="button" onClick={() => setEdicao((e) => ({ ...e, destacar: alternar(e.destacar, d) }))} aria-pressed={sim}
+                                                className="a-foco min-h-[40px] rounded-full border px-3 text-[15px] font-semibold"
+                                                style={sim ? { background: 'var(--a-texto)', color: 'var(--a-card)', borderColor: 'var(--a-texto)' } : { borderColor: 'var(--a-borda)' }}>
+                                                {sim ? '★ ' : ''}{curto(d)}
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                            </li>
+                        )
+                    })}
+                </ul>
+                {dados.grupos && (
+                    <div className="a-card flex items-center justify-between gap-2 p-4" style={{ opacity: edicao.esconderGrupos ? 0.6 : 1 }}>
+                        <p className="min-w-0 text-[16px]"><strong>Grupos</strong> · {dados.grupos}</p>
+                        <button type="button" onClick={() => setEdicao((e) => ({ ...e, esconderGrupos: !e.esconderGrupos }))} aria-pressed={!edicao.esconderGrupos} className="a-botao a-botao-secundario !min-h-[44px] shrink-0">
+                            {edicao.esconderGrupos ? <><EyeOff size={16} aria-hidden /> Escondido</> : <><Eye size={16} aria-hidden /> Aparece</>}
+                        </button>
+                    </div>
+                )}
+            </section>
+            <section className="space-y-3" aria-labelledby="dest-mes">
+                <h3 id="dest-mes" className="text-[17px] font-bold">Destaques</h3>
+                <p className="text-[14px] a-suave">Os eventos especiais do mês, com a foto e o preletor do kit de Divulgação. No post e no telão cabem 4 e no story 5 (primeiro os que têm foto ou preletor); os outros aparecem numa linha &quot;Também&quot;.</p>
+                {dados.destaques.length === 0 && <p className="a-card p-4 text-[16px] a-suave">Não há eventos especiais neste mês. Ponha um dia em destaque acima, ou marque o evento na Agenda da igreja.</p>}
+                <ul className="space-y-3">
+                    {dados.destaques.map((k) => (
+                        <DiaEditor key={k.dia} k={k} d={edicao.dias[k.dia] ?? {}} onMudar={(p) => mudarDia(k.dia, p)} />
+                    ))}
+                </ul>
+            </section>
+        </div>
     )
 }

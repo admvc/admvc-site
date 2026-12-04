@@ -40,7 +40,7 @@ export default async function EditarEventoPage({ params }: { params: Promise<{ s
                 precisa_confirmacao: e.precisa_confirmacao, aberto_visitantes: e.aberto_visitantes,
                 campos: camposParaLinhas(lerCampos(e.campos)), cor_principal: e.cor_principal, cor_fundo: e.cor_fundo,
                 estado: e.estado, organizador: atual, imagem_url: e.imagem_url,
-                convite_visivel: e.convite_visivel, divulgar_data: divulgar.data, divulgar_hora: divulgar.hora, mostrar_preco: e.mostrar_preco,
+                convite_visivel: e.convite_visivel, divulgar_data: divulgar.data, divulgar_hora: divulgar.hora, mostrar_preco: e.mostrar_preco, data_a_definir: e.data_a_definir,
             }} />
         </main>
     )
